@@ -1,13 +1,13 @@
 {
   "id": "moodle.echeances",
   "name": "Moodle",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "apiVersion": 1,
   "entry": "main.js",
   "sessionSetting": "server",
   "command": {
     "title": "Nouveau dossier Moodle",
-    "description": "Ajoute un dossier qui se remplit avec tes échéances Moodle.",
+    "description": "Ajoute un dossier qui se remplit avec tes échéances, nouvelles notes et annonces Moodle.",
     "triggers": ["live folder", "moodle", "devoirs", "échéances", "cours"]
   },
   "sessionOrigins": []

@@ -1,8 +1,12 @@
 # Moodle pour Cra
 
-Un Live Folder qui affiche les échéances à venir de Moodle, avec un ✓ devant les devoirs remis.
-Il lit la page « Événements à venir » et la page de chaque devoir avec la session du profil :
+Un Live Folder qui affiche les échéances à venir de Moodle, avec un ✓ devant les devoirs remis, puis les
+nouvelles notes et les annonces des 7 derniers jours. Il lit les pages de Moodle avec la session du profil :
 aucun jeton, aucun mot de passe.
+
+Une nouvelle note est annoncée sans sa valeur, qui n'est jamais gardée. La première lecture d'un cours sert de repère :
+les notes déjà présentes ne sont pas annoncées. Les notifications de Moodle demandent des requêtes POST, que
+`cra.session.fetch` ne permet pas : les annonces viennent du forum « Annonces » de chaque cours.
 
     perso/pack.sh moodle            # teste, puis crée perso/build/moodle-cra.zip
     perso/pack.sh moodle --install  # met aussi à jour la copie déjà installée dans Cra
