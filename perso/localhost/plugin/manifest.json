@@ -1,0 +1,44 @@
+{
+  "id": "localhost.serveurs",
+  "name": "Localhost",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "entry": "main.js",
+  "command": {
+    "title": "Nouveau dossier Localhost",
+    "description": "Ajoute un dossier avec tes serveurs de développement en marche.",
+    "triggers": [
+      "live folder",
+      "localhost",
+      "serveurs",
+      "dev",
+      "ports"
+    ]
+  },
+  "sessionOrigins": [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "http://localhost:3002",
+    "http://localhost:3003",
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://localhost:5175",
+    "http://localhost:8000",
+    "http://localhost:8001",
+    "http://localhost:8080",
+    "http://localhost:8081",
+    "http://localhost:8465",
+    "http://localhost:8888",
+    "http://localhost:4000",
+    "http://localhost:4173",
+    "http://localhost:4200",
+    "http://localhost:4321",
+    "http://localhost:5500",
+    "http://localhost:6006",
+    "http://localhost:8025",
+    "http://localhost:8501",
+    "http://localhost:9000",
+    "http://localhost:1234",
+    "http://localhost:1313"
+  ]
+}

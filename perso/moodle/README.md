@@ -4,8 +4,8 @@ Un Live Folder qui affiche les échéances à venir de Moodle, avec un ✓ devan
 Il lit la page « Événements à venir » et la page de chaque devoir avec la session du profil :
 aucun jeton, aucun mot de passe.
 
-    ./pack.sh            # teste, puis crée build/moodle-cra.zip
-    ./pack.sh --install  # met aussi à jour la copie déjà installée dans Cra
+    perso/pack.sh moodle            # teste, puis crée perso/build/moodle-cra.zip
+    perso/pack.sh moodle --install  # met aussi à jour la copie déjà installée dans Cra
 
 Première installation : Settings > Plugins > Add Plugin…, puis ⌘T > « Nouveau dossier Moodle ».
 Après une mise à jour : Reload Plugins, puis la flèche ↻ de la ligne du dossier.
