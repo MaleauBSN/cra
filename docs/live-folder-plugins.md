@@ -12,9 +12,25 @@ Open **Settings → Plugins → Add Plugin…** and select a ZIP archive contain
 to another. After you accept, the
 package is copied into `LiveFolderPlugins` under Cra’s data directory. It appears in Live Folders
 without rebuilding the application. **Reload Plugins** reloads edited packages; errors appear below the plugin list.
-Each plugin can be enabled or disabled in this pane. Duplicate IDs are rejected; bundled packages take precedence.
+Each plugin can be enabled or disabled in this pane. Bundled packages take precedence: a package with a bundled ID is
+rejected. A package with the ID of an installed plugin updates it, as **Update…** on its row does: the dialog names both
+versions, the sites the new one adds and the ones it gives up. Its folders then ask the new list; the address a folder
+was made with stays its own.
 Use **Remove…** to move a user package to the Trash. Built-in packages can be disabled but not removed.
 Existing folders and tabs remain.
+
+### What you agreed to is what runs
+
+Cra keeps a digest of the manifest and the script you agreed to (`LiveFolderPluginApprovals`,
+`live-folder-plugin-approvals.json`). An installed plugin whose files changed on disk since, or that was put in the
+folder by hand, is paused: a toast says so at launch, and **Review…** on its row lists its sites before it may run. When
+you edit an installed package yourself, **Reload Plugins** pauses it the same way. Plugins from before this were agreed
+to when they were added, so the first launch takes them as they are. A program that can write to Cra's data folder could
+write the approval too: this notices a change, it isn't a barrier against malware.
+
+**Plugin Access…** lists every site each plugin may ask, when it last did and how often in the last seven days
+(`LiveFolderPluginActivity`, `live-folder-plugin-activity.json`). Only the site is kept, never the page's address, and
+neither file is synced. `Tests/Scenarios/live-folder-plugin-trust.scenario` drives all of it.
 
 ZIP archives are limited to 10 MiB compressed,
 20 MiB expanded, 4 MiB per entry and 100 entries. Encrypted archives, links, duplicate paths

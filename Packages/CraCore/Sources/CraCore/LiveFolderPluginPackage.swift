@@ -4,6 +4,9 @@ public struct LiveFolderPluginPackage: Sendable {
     public let manifest: LiveFolderPluginManifest
     public let directory: URL
     public let script: String
+    /// What the user agrees to: the manifest and the script as they were read, so what is checked is what runs. The
+    /// manifest's length comes first, so no byte can move from one to the other unnoticed.
+    public let reviewedContent: Data
 
     public init(directory: URL) throws {
         let root = directory.resolvingSymlinksInPath().standardizedFileURL
@@ -13,10 +16,12 @@ public struct LiveFolderPluginPackage: Sendable {
         manifest = try JSONDecoder().decode(LiveFolderPluginManifest.self, from: data)
         try manifest.validate()
         let entry = try Self.resource(manifest.entry, under: root)
-        guard let script = String(data: try Self.read(entry, limit: 2 * 1024 * 1024), encoding: .utf8) else {
+        let source = try Self.read(entry, limit: 2 * 1024 * 1024)
+        guard let script = String(data: source, encoding: .utf8) else {
             throw LiveFolderPluginError.invalidManifest("Plugin script must be UTF-8")
         }
         self.script = script
+        reviewedContent = Data("\(data.count)\n".utf8) + data + source
     }
 
     /// Whether the package sits inside `root`, such as the app's built-in plugins folder. `root`

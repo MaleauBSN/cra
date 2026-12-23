@@ -1,0 +1,19 @@
+# An installed live folder plugin runs only as the user agreed to it. The fixture's data folder holds one plugin whose
+# saved approval is for other files, as if a program had changed it: it is paused at launch and says so, runs once
+# allowed and stays allowed after a relaunch. An update the user agreed to takes its place without asking again, and the
+# folder made before may then ask the site the update added. Plugin Access knows each site asked, not the page.
+budget rss=700
+port 47871
+profile ${FIXTURES}/PluginsProfile
+until-log cra://debug?plugins=launch plugins launch: test\.trust 1 changed stopped asked=\[\]
+expect-log plugins paused until allowed: 1
+cra://debug?pluginAllow=test.trust
+until-log cra://debug?plugins=allowed plugins allowed: test\.trust 1 approved running asked=\[\]
+relaunch
+until-log cra://debug?plugins=again plugins again: test\.trust 1 approved running asked=\[\]
+cra://debug?pluginFolder=test.trust
+until-log cra://debug?plugins=asked plugins asked: test\.trust 1 approved running asked=\[http://127\.0\.0\.1:47871\]
+cra://debug?pluginInstall=${FIXTURES}/PluginTrustUpdate
+until-log cra://debug?plugins=updated plugins updated: test\.trust 2 approved running asked=\[http://127\.0\.0\.1:47871,http://localhost:47871\]
+reject-log plugin install failed
+reject-log plugin folder failed

@@ -63,9 +63,9 @@ public enum LiveFolderPluginError: Error, Equatable, LocalizedError {
 }
 
 public struct LiveFolderSessionOrigin: Hashable, Sendable {
-    private let scheme: String
-    private let host: String
-    private let port: Int
+    let scheme: String
+    let host: String
+    let port: Int
 
     public init(_ value: String) throws {
         guard let components = URLComponents(string: value),

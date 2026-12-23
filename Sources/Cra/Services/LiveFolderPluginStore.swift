@@ -1,5 +1,6 @@
 import AppKit
 import CraEngine
+import CryptoKit
 import Observation
 
 @MainActor
@@ -19,7 +20,25 @@ final class LiveFolderPluginStore {
 
     @ObservationIgnored private let disabledFile = JSONStore<[String]>("disabled-live-folder-plugins.json")
 
-    private init() { disabled = Set(disabledFile.load(or: { [] })) }
+    /// Installed plugins that don't run until the user allows them: changed on disk since they were agreed to, or put in
+    /// the plugins folder by hand.
+    private(set) var held: [String: LiveFolderPluginApprovals.Standing] = [:]
+
+    private(set) var activity: LiveFolderPluginActivity
+
+    /// Nil until the first load of a data folder from before approvals: the plugins there were each agreed to when added.
+    @ObservationIgnored private var approvals: LiveFolderPluginApprovals?
+
+    @ObservationIgnored private let approvalsFile = JSONStore<LiveFolderPluginApprovals>("live-folder-plugin-approvals.json")
+
+    @ObservationIgnored private let activityFile = JSONStore<LiveFolderPluginActivity>("live-folder-plugin-activity.json")
+
+    private init() {
+        disabled = Set(disabledFile.load(or: { [] }))
+        activity = activityFile.load(or: { LiveFolderPluginActivity() })
+        // A file that can't be read agrees to nothing: every installed plugin asks again.
+        approvals = FileManager.default.fileExists(atPath: approvalsFile.url.path) ? approvalsFile.load(or: { LiveFolderPluginApprovals() }) : nil
+    }
 
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
 
@@ -54,11 +73,50 @@ extension LiveFolderPluginStore {
         LiveFolderManager.shared.refreshStale()
     }
 
-    func install(_ directory: URL) async throws {
-        let package = try LiveFolderPluginPackage(directory: directory)
-        guard !packages.contains(where: { $0.manifest.id == package.manifest.id }) else {
+    /// The installed plugin a package would replace. A bundled one can't be.
+    func installed(_ id: String) throws -> LiveFolderPluginPackage? {
+        let package = packages.first { $0.manifest.id == id }
+        if let package, isBundled(package) {
             throw LiveFolderPluginError.invalidManifest("A plugin with this ID is already installed")
         }
+        return package
+    }
+
+    /// How `package` differs from what the user last agreed to; nil for a plugin they never agreed to.
+    func accessChange(to package: LiveFolderPluginPackage) -> LiveFolderPluginAccessChange? {
+        approvals?.plugins[package.manifest.id].map { LiveFolderPluginAccessChange(from: $0, to: package.manifest) }
+    }
+
+    /// The installed plugins that are on but wait for the user, by name.
+    var waiting: [String] {
+        packages.filter { held[$0.manifest.id] != nil && isEnabled($0.manifest.id) }.map(\.manifest.name).sorted()
+    }
+
+    /// The user agreed to this very package: it runs from now on, and its folders may ask the sites it lists.
+    func allow(_ package: LiveFolderPluginPackage) async {
+        let before = approvals?.plugins[package.manifest.id]?.sessionOrigins ?? []
+        agree(to: package)
+        await reload()
+        followed(package.manifest, before: before)
+    }
+
+    private func agree(to package: LiveFolderPluginPackage) {
+        var agreed = approvals ?? LiveFolderPluginApprovals()
+        agreed.approve(package.manifest, fingerprint: package.fingerprint, at: Date())
+        approvals = agreed
+        approvalsFile.saveNow(agreed)
+    }
+
+    /// `package` may have changed on disk again since the user read about it: its folders only follow what now runs.
+    private func followed(_ manifest: LiveFolderPluginManifest, before: [String]) {
+        guard held[manifest.id] == nil, entries[manifest.id]?.package.manifest == manifest else { return }
+        LiveFolderManager.shared.adoptOrigins(of: manifest, replacing: before)
+    }
+
+    /// Adds a package the user agreed to, or puts it in place of the installed one with its ID.
+    func install(_ directory: URL) async throws {
+        let package = try LiveFolderPluginPackage(directory: directory)
+        let replaced = try installed(package.manifest.id)
         guard !package.manifest.needsBundledPackage else {
             throw LiveFolderPluginError.invalidManifest("Legacy migration metadata and POST requests are reserved for bundled plugins")
         }
@@ -72,8 +130,13 @@ extension LiveFolderPluginStore {
         let staging = Self.directory.appendingPathComponent(".install-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: staging) }
         try FileManager.default.copyItem(at: directory, to: staging)
-        try FileManager.default.moveItem(at: staging, to: Self.directory.appendingPathComponent(package.manifest.id, isDirectory: true))
-        await reload()
+        let place = replaced?.directory ?? Self.directory.appendingPathComponent(package.manifest.id, isDirectory: true)
+        if FileManager.default.fileExists(atPath: place.path) {
+            _ = try FileManager.default.replaceItemAt(place, withItemAt: staging)
+        } else {
+            try FileManager.default.moveItem(at: staging, to: place)
+        }
+        await allow(package)
     }
 
     func remove(_ package: LiveFolderPluginPackage) async throws {
@@ -81,6 +144,13 @@ extension LiveFolderPluginStore {
             throw LiveFolderPluginError.invalidManifest("Only installed user plugins can be removed")
         }
         try FileManager.default.trashItem(at: package.directory, resultingItemURL: nil)
+        if var agreed = approvals {
+            agreed.forget(package.manifest.id)
+            approvals = agreed
+            approvalsFile.saveNow(agreed)
+        }
+        activity.forget(package.manifest.id)
+        activityFile.saveNow(activity)
         await reload()
     }
 
@@ -144,6 +214,19 @@ extension LiveFolderPluginStore {
             return (catalog.packages, errors)
         }.value
         packages = scanned.packages
+        let installed = scanned.packages.filter { !$0.isInside(builtin) }
+        if approvals == nil {
+            var agreed = LiveFolderPluginApprovals()
+            for package in installed { agreed.approve(package.manifest, fingerprint: package.fingerprint, at: Date()) }
+            approvals = agreed
+            approvalsFile.saveNow(agreed)
+        }
+        var waits: [String: LiveFolderPluginApprovals.Standing] = [:]
+        for package in installed {
+            let standing = approvals?.standing(package.manifest.id, fingerprint: package.fingerprint) ?? .unknown
+            if standing != .approved { waits[package.manifest.id] = standing }
+        }
+        held = waits
         var errors = scanned.errors
         var loadedEntries: [String: Entry] = [:]
         for package in scanned.packages {
@@ -151,7 +234,7 @@ extension LiveFolderPluginStore {
                 if !package.isInside(builtin), package.manifest.needsBundledPackage {
                     throw LiveFolderPluginError.invalidManifest("Legacy migration metadata and POST requests are reserved for bundled plugins")
                 }
-                guard isEnabled(package.manifest.id) else { continue }
+                guard isEnabled(package.manifest.id), waits[package.manifest.id] == nil else { continue }
                 let data = try await invoke(package, method: "describe", input: Data("{}".utf8), origins: [], profile: nil)
                 let presentation = try JSONDecoder().decode(LiveFolderPluginPresentation.self, from: data)
                 try presentation.validate()
@@ -194,6 +277,13 @@ extension LiveFolderPluginStore {
         }
     }
 
+    private func noteRequest(_ id: String, url: String) {
+        activity.record(id, url: url, at: Date())
+        activityFile.saveWithin(30, activity)
+    }
+
+    func flush() { activityFile.flush() }
+
     nonisolated private static let queue = DispatchQueue(label: "cra.live-folder-plugins", qos: .utility, attributes: .concurrent)
 
     /// CRA_LIVE_FOLDER_DEBUG=1 writes every session response a plugin gets to <data dir>/live-folder-debug/.
@@ -219,11 +309,12 @@ extension LiveFolderPluginStore {
             let pending = PluginSessionResponse()
             let target = address
             DispatchQueue.main.async {
-                guard isCurrent(), LiveFolderPluginStore.shared.isEnabled(pluginID),
+                guard isCurrent(), LiveFolderPluginStore.shared.isEnabled(pluginID), LiveFolderPluginStore.shared.held[pluginID] == nil,
                       LiveFolderPluginStore.shared.packages.contains(where: { $0.manifest.id == pluginID }) else {
                     pending.resolve(LiveFolderPluginResponse(status: 0, url: target, body: ""))
                     return
                 }
+                LiveFolderPluginStore.shared.noteRequest(pluginID, url: target)
                 let answer: (Int, String, String, String) -> Void = { status, finalURL, _, body in
                     pending.resolve(LiveFolderPluginResponse(status: status, url: finalURL, body: body))
                 }
@@ -245,6 +336,11 @@ extension LiveFolderPluginStore {
         }
         throw LiveFolderPluginError.executionFailed("Too many session redirects")
     }
+}
+
+extension LiveFolderPluginPackage {
+    /// Names exactly this manifest and script.
+    var fingerprint: String { WrittenFile.checksum(SHA256.hash(data: reviewedContent)) }
 }
 
 private final class PluginSessionResponse: @unchecked Sendable {

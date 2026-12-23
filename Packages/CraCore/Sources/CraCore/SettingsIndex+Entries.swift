@@ -293,8 +293,11 @@ extension SettingsIndex {
         SettingsEntry(tab: .extensions, section: "", title: "Side panels", detail: "", marked: true),
         SettingsEntry(tab: .extensions, section: "Side panels", title: "Show the side panel’s name above its page", detail: "The side panel’s name sits above its page, as in Dia.", marked: true, keywords: "Dia"),
         SettingsEntry(tab: .extensions, section: "", title: "Live folder plugins", detail: "", marked: true),
+        SettingsEntry(tab: .extensions, section: "Live folder plugins", title: "Update…", detail: "", marked: false),
+        SettingsEntry(tab: .extensions, section: "Live folder plugins", title: "Review…", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "Live folder plugins", title: "Enable …", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "Live folder plugins", title: "Add Plugin…", detail: "", marked: false),
+        SettingsEntry(tab: .extensions, section: "Live folder plugins", title: "Plugin Access…", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "Live folder plugins", title: "Reload Plugins", detail: "", marked: false),
     ]
 }

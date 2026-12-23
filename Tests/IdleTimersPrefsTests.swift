@@ -79,6 +79,7 @@ final class LiveFolderPluginStore {
 
     static let shared = LiveFolderPluginStore()
     var loaded = false
+    var waiting: [String] = []
     var entries: [String: Entry] = [:]
 
     func reload() async { loaded = true }

@@ -1180,6 +1180,50 @@ extension AppDelegate {
             CraLog.note("favorite name \(label): own=\(item.title ?? "-") shown=\(item.displayTitle)")
             return true
         }
+        // plugins=<label>: each installed live folder plugin, its version, whether it runs and the sites it asked.
+        // pluginAllow=<id>: Review… ▸ Allow Plugin; pluginInstall=<folder>: a package the user agreed to, added or put
+        // in place of the installed one (the file dialog can't be driven).
+        if let label = dict["plugins"] {
+            let plugins = LiveFolderPluginStore.shared
+            let rows = plugins.packages.filter { !plugins.isBundled($0) }.map { p in
+                let id = p.manifest.id
+                return "\(id) \(p.manifest.version) \(plugins.held[id]?.rawValue ?? "approved") \(plugins.entries[id] == nil ? "stopped" : "running") asked=[\(plugins.activity.sites(id).sorted().joined(separator: ","))]"
+            }
+            CraLog.note("plugins \(label): \(plugins.loaded ? (rows.isEmpty ? "none" : rows.joined(separator: "; ")) : "loading")")
+            return true
+        }
+        // pluginAccessSheet=1: Settings ▸ Extensions with its Plugin Access… sheet up; pluginAccessSheet=<id>: that
+        // plugin's Review… dialog instead.
+        if let what = dict["pluginAccessSheet"] {
+            showSettingsWindow(on: SettingsPlace(.extensions))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                NotificationCenter.default.post(name: PluginAccessView.show, object: what == "1" ? nil : what)
+            }
+            return true
+        }
+        if let id = dict["pluginAllow"] {
+            guard let package = LiveFolderPluginStore.shared.packages.first(where: { $0.manifest.id == id }) else { return true }
+            Task { await LiveFolderPluginStore.shared.allow(package) }
+            return true
+        }
+        // pluginFolder=<id>: a folder of that plugin in the focused space, as its command adds one that asks no address.
+        if let id = dict["pluginFolder"] {
+            guard let entry = LiveFolderPluginStore.shared.entries[id],
+                  let configuration = try? LiveFolderManager.configuration(entry: entry, settings: [:], filters: []),
+                  let folder = store.createPluginFolder(configuration, title: entry.presentation.folderTitle, inSpace: store.focusedSpace.id) else {
+                CraLog.note("plugin folder failed")
+                return true
+            }
+            LiveFolderManager.shared.refresh(folder.id, force: true)
+            return true
+        }
+        if let path = dict["pluginInstall"] {
+            Task {
+                do { try await LiveFolderPluginStore.shared.install(URL(fileURLWithPath: path)) }
+                catch { CraLog.note("plugin install failed: \(error.localizedDescription)") }
+            }
+            return true
+        }
         // liveTabs=<label>: each live folder's tabs, the address each shows and its item's, so a scenario sees
         // which ones a refresh or the expiry pass left (#697).
         if let label = dict["liveTabs"] {

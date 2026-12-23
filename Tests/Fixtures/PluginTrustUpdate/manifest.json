@@ -1,0 +1,11 @@
+{
+  "id": "test.trust",
+  "name": "Trust",
+  "version": "2",
+  "apiVersion": 1,
+  "entry": "main.js",
+  "sessionOrigins": [
+    "http://127.0.0.1:47871",
+    "http://localhost:47871"
+  ]
+}

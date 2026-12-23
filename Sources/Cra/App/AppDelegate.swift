@@ -393,6 +393,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let mirror = SidebarBookmarksMirror(store: self.store)
             self.bookmarksMirror = mirror
             if self.bookmarksEngineReady { mirror.engineReady() }
+            LiveFolderManager.shared.pluginsWait = { [weak self] names in
+                CraLog.note("plugins paused until allowed: \(names.count)")
+                let text = names.count == 1 ? L10n.tr("“\(names[0])” changed and is paused") : L10n.tr("\(names.count) plugins changed and are paused")
+                self?.main.showToast(text, action: .init(title: L10n.tr("Review"), run: { [weak self] in
+                    self?.showSettingsWindow(on: SettingsPlace(.extensions))
+                }))
+            }
             LiveFolderManager.shared.start(store: self.store)
             self.store.whenSecondaryLoaded { [weak self] in
                 guard let self else { return }
@@ -1434,6 +1441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         MCPServer.shared.flushSaves()
         store.saveAll()
         PageHistoryStore.shared.flushAll()
+        LiveFolderPluginStore.shared.flush()
         PageWatchService.shared.flush()
     }
 
@@ -1443,6 +1451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         for w in mainWindows { w.saveFrameNow() }
         store.saveAll()
         PageHistoryStore.shared.flushAll()
+        LiveFolderPluginStore.shared.flush()
         PageWatchService.shared.flush()
     }
 

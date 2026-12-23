@@ -12,6 +12,9 @@ import Observation
 final class LiveFolderManager {
     @ObservationIgnored private weak var store: SidebarStore?
 
+    /// Told at launch which plugins don't run until the user allows them.
+    @ObservationIgnored var pluginsWait: (([String]) -> Void)?
+
     /// Folders with a refresh in flight; their refresh button spins.
     private(set) var refreshing: Set<UUID> = []
 
@@ -159,6 +162,8 @@ extension LiveFolderManager {
             await LiveFolderPluginStore.shared.reload()
             await migrateFolders()
             refreshStale()
+            let waiting = LiveFolderPluginStore.shared.waiting
+            if !waiting.isEmpty { pluginsWait?(waiting) }
         }
     }
 
@@ -253,6 +258,15 @@ extension LiveFolderManager {
                 guard store.item(folder.id)?.liveFolder == live else { continue }
                 store.updateLiveFolder(folder.id) { $0.plugin = configuration }
             } catch { note(error, folder: folder.id) }
+        }
+    }
+
+    /// The user agreed to a plugin's new version: its folders may ask the sites it lists now, and are read again.
+    func adoptOrigins(of manifest: LiveFolderPluginManifest, replacing old: [String]) {
+        guard let store else { return }
+        for folder in store.liveFolders where folder.liveFolder?.plugin?.id == manifest.id {
+            store.updateLiveFolder(folder.id) { $0.plugin?.adoptOrigins(of: manifest, replacing: old) }
+            refresh(folder.id, force: true)
         }
     }
 
