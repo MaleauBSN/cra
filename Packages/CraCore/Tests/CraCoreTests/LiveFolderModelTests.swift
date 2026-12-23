@@ -153,6 +153,19 @@ struct LiveFolderModelTests {
         #expect(!LiveItemPage.shows("https://jira.example.test/browse/CRA-12", item: "https://jira.example.test/browse/CRA-1"))
     }
 
+    /// An item can be a whole site (a plugin's local server or service): its pages are the item's own, so its tab can
+    /// leave the folder. The browser opens "/." at "/", so an item written that way is the same site.
+    @Test func aTabOnASiteItemsPagesStillShowsIt() {
+        for item in ["http://localhost:8000/", "http://localhost:8000", "http://localhost:8000/."] {
+            for page in ["http://localhost:8000/", "http://localhost:8000", "http://localhost:8000/login?next=/", item] {
+                #expect(LiveItemPage.shows(page, item: item), "\(page) for \(item)")
+            }
+            for page in ["http://localhost:3000/", "https://localhost:8000/", "http://example.test:8000/", "about:blank", ""] {
+                #expect(!LiveItemPage.shows(page, item: item), "\(page) for \(item)")
+            }
+        }
+    }
+
     @Test func perFolderRefreshIntervalSchedulesDueRefreshesAndFormatsLabels() throws {
         #expect(LiveFolderRefreshInterval.title(for: 300) == "5 minutes")
         #expect(LiveFolderRefreshInterval.title(for: 900) == "15 minutes")

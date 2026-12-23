@@ -260,14 +260,17 @@ public struct LivePullRequest: Codable, Equatable, Identifiable {
 /// somewhere else. A page under the item's address counts: its Files changed or Commits page, a comment
 /// link, a query, and owner and repository in another case (GitHub's own links don't always keep it).
 /// Another item whose number starts the same (pull/90 for pull/9) does not. A tab on its item leaves the
-/// folder when the item closes or merges; one on another page stays, as in Arc (#697).
+/// folder when the item closes or merges; one on another page stays, as in Arc (#697). An item that is a whole
+/// site (a plugin's local server) has every page of that site under its address.
 public enum LiveItemPage {
     public static func shows(_ pageURL: String, item itemURL: String) -> Bool {
-        guard let page = URLComponents(string: pageURL), let item = URLComponents(string: itemURL),
+        // Dot segments resolved, as the browser does before it reports the page's address.
+        guard let page = URLComponents(string: pageURL),
+              let item = URL(string: itemURL).flatMap({ URLComponents(url: $0.standardized, resolvingAgainstBaseURL: true) }),
               let scheme = page.scheme?.lowercased(), scheme == item.scheme?.lowercased(),
               page.host?.lowercased() == item.host?.lowercased(), page.port == item.port else { return false }
-        let path = trimmed(page.percentEncodedPath.lowercased()), base = trimmed(item.percentEncodedPath.lowercased())
-        return !base.isEmpty && (path == base || path.hasPrefix(base + "/"))
+        let path = trimmed((page.url?.standardized.path(percentEncoded: true) ?? page.percentEncodedPath).lowercased()), base = trimmed(item.percentEncodedPath.lowercased())
+        return path == base || path.hasPrefix(base + "/")
     }
 
     private static func trimmed(_ path: String) -> String {
