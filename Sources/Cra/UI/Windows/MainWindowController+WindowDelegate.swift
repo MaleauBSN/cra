@@ -94,6 +94,7 @@ extension MainWindowController {
     func windowDidDeminiaturize(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         refreshShadow()
+        agentGlow?.look()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -358,8 +359,10 @@ extension MainWindowController {
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        if let window { browsers.windowOcclusionChanged(occluded: !window.occlusionState.contains(.visible)) }
         // Seen again, or gone from the Space in front (moved in Mission Control): the drawn shadow follows (#1693).
         drawnShadow?.place()
+        agentGlow?.look()
         leaveIfCovered()
         startCoverageRecheck()
         comeHomeIfBackInSight()
@@ -396,7 +399,12 @@ extension MainWindowController {
     private func startCoverageRecheck() {
         coverageRecheckWork?.cancel()
         coverageRecheck = WindowCoverage.Recheck()
-        guard !browsers.windowCovered, browsers.hasAutoPiPCandidate else { coverageRecheckWork = nil; return }
+        guard !Self.screenIsLocked, !browsers.windowCovered, browsers.hasAutoPiPCandidate else { coverageRecheckWork = nil; return }
+        if NSApp.isHidden {
+            coverageRecheckWork = nil
+            CraLog.note("window coverage look 1: Cra hidden, not on screen")
+            return
+        }
         scheduleCoverageRecheck()
     }
 
@@ -408,8 +416,13 @@ extension MainWindowController {
     }
 
     private func coverageRecheckTick() {
-        guard !isTornDown, let window, !window.isKeyWindow, !browsers.windowCovered, browsers.hasAutoPiPCandidate else {
+        guard !isTornDown, let window, !window.isKeyWindow, !Self.screenIsLocked, !browsers.windowCovered, browsers.hasAutoPiPCandidate else {
             coverageRecheckWork = nil
+            return
+        }
+        if NSApp.isHidden {
+            coverageRecheckWork = nil
+            CraLog.note("window coverage look \(coverageRecheck.attempt): Cra hidden, not on screen")
             return
         }
         let snapshot = Self.coverageSnapshot(of: window)
@@ -756,6 +769,7 @@ extension MainWindowController {
         leaveSpaceCreation()
         // The Boost editor beside it closes too, or its site's pages in other windows keep showing a Boost that is off.
         if let window { BoostEditorController.shared.windowClosing(window) }
+        if let window { PictureInPictureChrome.shared.handKeysOn(from: window) }
         // The drawn shadow goes with the window, not after it.
         drawnShadow?.hide()
         askOnPage.reset()

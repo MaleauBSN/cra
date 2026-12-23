@@ -182,7 +182,8 @@
 # 127.0.0.1), ${EXTENSION_ID} (Tests/Fixtures/Extension) and
 # ${WS}, a WebSocket server on 127.0.0.1 that keeps every connection open (ws://127.0.0.1:<port>), and
 # ${SIDE_PANEL_EXTENSION_ID} (Tests/Fixtures/SidePanelExtension) and ${SIDE_PANEL_TABS_EXTENSION_ID}
-# (Tests/Fixtures/SidePanelTabsExtension) and ${DOWNLOAD_EXTENSION_ID}
+# (Tests/Fixtures/SidePanelTabsExtension) and ${SIDE_PANEL_RULES_EXTENSION_ID}
+# (Tests/Fixtures/SidePanelRulesExtension) and ${DOWNLOAD_EXTENSION_ID}
 # (Tests/Fixtures/DownloadExtension) and ${WEB_STORE_COPY_ID} (Tests/Fixtures/WebStoreCopy) and
 # ${TABS_CREATE_EXTENSION_ID} (Tests/Fixtures/TabsCreateExtension) and ${TABS_QUERY_EXTENSION_ID}
 # (Tests/Fixtures/TabsQueryExtension) and ${CAPTURE_EXTENSION_ID} (Tests/Fixtures/CaptureExtension) and
@@ -206,6 +207,7 @@ FIXTURES="$ROOT/Tests/Fixtures"
 EXTENSION_ID="$(cat "$FIXTURES/Extension/ID")"
 SIDE_PANEL_EXTENSION_ID="$(cat "$FIXTURES/SidePanelExtension/ID")"
 SIDE_PANEL_TABS_EXTENSION_ID="$(cat "$FIXTURES/SidePanelTabsExtension/ID")"
+SIDE_PANEL_RULES_EXTENSION_ID="$(cat "$FIXTURES/SidePanelRulesExtension/ID")"
 DOWNLOAD_EXTENSION_ID="$(cat "$FIXTURES/DownloadExtension/ID")"
 WEB_STORE_COPY_ID="$(cat "$FIXTURES/WebStoreCopy/ID")"
 # A Chrome Web Store extension's folder copy, as Cra imports one (#660).
@@ -659,7 +661,7 @@ WS_SERVER=$!
 disown "$WS_SERVER"
 for _ in $(seq 1 250); do WS_PORT=$(head -1 "$OUT/ws.log"); [ -n "$WS_PORT" ] && break; sleep 0.02; done
 WS="ws://127.0.0.1:${WS_PORT:?WebSocket server did not start}"
-expand() { local s="$1"; s="${s//\$\{DATA\}/$DATA}"; s="${s//\$\{FIXTURES\}/$FIXTURES}"; s="${s//\$\{ORIGIN\}/$ORIGIN}"; s="${s//\$\{PAGE\}/$PAGE}"; s="${s//\$\{WEBKIT\}/$WEBKIT}"; s="${s//\$\{MUSIC\}/$MUSIC}"; s="${s//\$\{WATCHED\}/$WATCHED}"; s="${s//\$\{LOCALNET\}/$LOCALNET}"; s="${s//\$\{IDN\}/$IDN}"; s="${s//\$\{IDN_UNICODE\}/$IDN_UNICODE}"; s="${s//\$\{STALL\}/$STALL}"; s="${s//\$\{TRICKLE\}/$TRICKLE}"; s="${s//\$\{WS\}/$WS}"; s="${s//\$\{COVER\}/${COVER:-}}"; s="${s//\$\{EXTENSION_ID\}/$EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_EXTENSION_ID\}/$SIDE_PANEL_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_TABS_EXTENSION_ID\}/$SIDE_PANEL_TABS_EXTENSION_ID}"; s="${s//\$\{DOWNLOAD_EXTENSION_ID\}/$DOWNLOAD_EXTENSION_ID}"; s="${s//\$\{WEB_STORE_COPY_ID\}/$WEB_STORE_COPY_ID}"; s="${s//\$\{STORE_COPY_EXTENSION_ID\}/$STORE_COPY_EXTENSION_ID}"; s="${s//\$\{TABS_CREATE_EXTENSION_ID\}/$TABS_CREATE_EXTENSION_ID}"; s="${s//\$\{TABS_QUERY_EXTENSION_ID\}/$TABS_QUERY_EXTENSION_ID}"; s="${s//\$\{CAPTURE_EXTENSION_ID\}/$CAPTURE_EXTENSION_ID}"; s="${s//\$\{POPUP_CONTEXT_EXTENSION_ID\}/$POPUP_CONTEXT_EXTENSION_ID}"; s="${s//\$\{COMMANDS_EXTENSION_ID\}/$COMMANDS_EXTENSION_ID}"; s="${s//\$\{POPUP_ALERT_EXTENSION_ID\}/$POPUP_ALERT_EXTENSION_ID}"; s="${s//\$\{UNLOCK_POPUP_EXTENSION_ID\}/$UNLOCK_POPUP_EXTENSION_ID}"; s="${s//\$\{SLOW_POPUP_EXTENSION_ID\}/$SLOW_POPUP_EXTENSION_ID}"; s="${s//\$\{POPUP_LAYOUT_EXTENSION_ID\}/$POPUP_LAYOUT_EXTENSION_ID}"; printf '%s' "$s"; }
+expand() { local s="$1"; s="${s//\$\{DATA\}/$DATA}"; s="${s//\$\{FIXTURES\}/$FIXTURES}"; s="${s//\$\{ORIGIN\}/$ORIGIN}"; s="${s//\$\{PAGE\}/$PAGE}"; s="${s//\$\{WEBKIT\}/$WEBKIT}"; s="${s//\$\{MUSIC\}/$MUSIC}"; s="${s//\$\{WATCHED\}/$WATCHED}"; s="${s//\$\{LOCALNET\}/$LOCALNET}"; s="${s//\$\{IDN\}/$IDN}"; s="${s//\$\{IDN_UNICODE\}/$IDN_UNICODE}"; s="${s//\$\{STALL\}/$STALL}"; s="${s//\$\{TRICKLE\}/$TRICKLE}"; s="${s//\$\{WS\}/$WS}"; s="${s//\$\{COVER\}/${COVER:-}}"; s="${s//\$\{EXTENSION_ID\}/$EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_EXTENSION_ID\}/$SIDE_PANEL_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_TABS_EXTENSION_ID\}/$SIDE_PANEL_TABS_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_RULES_EXTENSION_ID\}/$SIDE_PANEL_RULES_EXTENSION_ID}"; s="${s//\$\{DOWNLOAD_EXTENSION_ID\}/$DOWNLOAD_EXTENSION_ID}"; s="${s//\$\{WEB_STORE_COPY_ID\}/$WEB_STORE_COPY_ID}"; s="${s//\$\{STORE_COPY_EXTENSION_ID\}/$STORE_COPY_EXTENSION_ID}"; s="${s//\$\{TABS_CREATE_EXTENSION_ID\}/$TABS_CREATE_EXTENSION_ID}"; s="${s//\$\{TABS_QUERY_EXTENSION_ID\}/$TABS_QUERY_EXTENSION_ID}"; s="${s//\$\{CAPTURE_EXTENSION_ID\}/$CAPTURE_EXTENSION_ID}"; s="${s//\$\{POPUP_CONTEXT_EXTENSION_ID\}/$POPUP_CONTEXT_EXTENSION_ID}"; s="${s//\$\{COMMANDS_EXTENSION_ID\}/$COMMANDS_EXTENSION_ID}"; s="${s//\$\{POPUP_ALERT_EXTENSION_ID\}/$POPUP_ALERT_EXTENSION_ID}"; s="${s//\$\{UNLOCK_POPUP_EXTENSION_ID\}/$UNLOCK_POPUP_EXTENSION_ID}"; s="${s//\$\{SLOW_POPUP_EXTENSION_ID\}/$SLOW_POPUP_EXTENSION_ID}"; s="${s//\$\{POPUP_LAYOUT_EXTENSION_ID\}/$POPUP_LAYOUT_EXTENSION_ID}"; printf '%s' "$s"; }
 # AppKit asks "reopen windows?" after a test copy was killed, and that modal blocks every command;
 # Cra restores its own windows from windows.json, so AppKit's restoration is off.
 app_args=(-ApplePersistenceIgnoreState YES)
@@ -729,26 +731,17 @@ alive() { kill -0 "$PID" 2>/dev/null; }
 
 # The recorder and hitch log both start over with Cra. Compare each pair while its process is alive.
 check_recorded_stalls() {
-  local report="$1" hitch comparison seen mismatch
+  local report="$1" agreement seen hitch mismatch
   send "cra://debug?perfReport=$report"
   for _ in $(seq 1 100); do [ -s "$report" ] && break; sleep 0.05; done
   if [ ! -s "$report" ]; then problem "no ${report##*/} from the performance recorder"; return 1; fi
-  if ! hitch=$(awk '$2 == "stall" && $3 >= 250 { n++ } END { print n + 0 }' "$HITCH"); then
-    problem "could not read the hitch log for pid $PID"; return 1
+  if ! agreement=$(python3 -I "$ROOT/scripts/stall-agreement.py" "$report" "$HITCH"); then
+    problem "could not compare ${report##*/} with the hitch log for pid $PID"; return 1
   fi
-  if ! comparison=$(python3 -I - "$report" "$hitch" <<'PY'
-import json, sys
-with open(sys.argv[1]) as report:
-    main = json.load(report)["mainThread"]
-seen = main["freezes"] + main["outsideFreezes"]
-hitch = int(sys.argv[2])
-print(seen, int(abs(seen - hitch) > max(2, hitch // 5)))
-PY
-  ); then problem "could not read recorder stalls from ${report##*/}"; return 1; fi
-  read -r seen mismatch <<< "$comparison"
+  read -r seen hitch mismatch <<< "$agreement"
   echo "  stalls ≥250 ms (pid $PID): recorder $seen, HitchMonitor $hitch"
   if [ "$mismatch" = 1 ]; then
-    budget_problem "the recorder counted $seen stalls of 250 ms or more, HitchMonitor $hitch (pid $PID)"
+    budget_problem "the recorder and HitchMonitor disagree about when Cra stalled for 250 ms or more (pid $PID): perf-$PID.json, hitch.log"
   fi
 }
 

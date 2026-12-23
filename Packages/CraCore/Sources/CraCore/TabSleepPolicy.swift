@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which hidden pages tab sleeping asks to close. By default it is Arc's (GitHub #136): a page out
-/// of sight for 4 hours closes unless it is one of the 10 tabs used last. Settings ▸ Tabs can
+/// of sight for 4 hours closes unless it is one of the 10 tabs used last in all windows. Settings ▸ Tabs can
 /// change the time or turn the clock off. While macOS is critically short of memory the pages hidden longest
 /// close too, or from its first warning on, or never, as set there (GitHub #153). The probes in BrowserManager still decide whether a candidate may close.
 public struct TabSleepPolicy: Equatable, Sendable {
@@ -265,10 +265,12 @@ public struct TabSleepPolicy: Equatable, Sendable {
 
     /// The pages to ask, hidden longest first. The caller skips the ones its probes refuse
     /// before it counts toward `limit`. Pages the user keeps active (#458) are never asked by the
-    /// clock, and under memory pressure only after every other page.
-    public func candidates(_ pages: [Page], visible: [UUID], protectedRecent: Int = protectedRecentTabs, now: Date) -> [UUID] {
+    /// clock, and under memory pressure only after every other page. `recent` is the tabs used last in
+    /// all windows; without it the `protectedRecent` used last among `pages` count.
+    public func candidates(_ pages: [Page], visible: [UUID], protectedRecent: Int = protectedRecentTabs,
+                           recent: Set<UUID>? = nil, now: Date) -> [UUID] {
         let cutoff = now.addingTimeInterval(-hiddenFor)
-        let kept = keepsRecentTabs ? Self.recentlyShown(pages, visible: visible, count: protectedRecent) : []
+        let kept = keepsRecentTabs ? recent ?? Self.recentlyShown(pages, visible: visible, count: protectedRecent) : []
         let lastResort = reason == .memoryPressure
         return pages
             .filter { p in
@@ -307,12 +309,12 @@ public enum TabSleepThreshold: String, Codable, CaseIterable, Identifiable {
     }
     public var label: String {
         switch self {
-        case .fifteenMinutes: return "15 minutes"
-        case .thirtyMinutes: return "30 minutes"
-        case .oneHour: return "1 hour"
-        case .twoHours: return "2 hours"
-        case .fourHours: return "4 hours"
-        case .eightHours: return "8 hours"
+        case .fifteenMinutes: return L10n.tr("15 minutes")
+        case .thirtyMinutes: return L10n.tr("30 minutes")
+        case .oneHour: return L10n.tr("1 hour")
+        case .twoHours: return L10n.tr("2 hours")
+        case .fourHours: return L10n.tr("4 hours")
+        case .eightHours: return L10n.tr("8 hours")
         }
     }
 }

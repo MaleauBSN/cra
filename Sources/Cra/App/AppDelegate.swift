@@ -398,6 +398,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 guard let self else { return }
                 // Saved page histories of tabs that are gone (PageHistory, #273).
                 PageHistoryStore.shared.prune(keeping: self.store.pageHistoriesKept)
+                // Icon files nothing shows any more, once the launch has settled.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                    guard let refs = self?.store.faviconReferences() else { return }
+                    DispatchQueue.global(qos: .utility).async {
+                        FaviconCache.pruneDisk(keepingKeys: SidebarStore.faviconKeys(refs))
+                    }
+                }
                 self.store.attributeHistoryProfiles()
                 self.composition.sync.start()
             }
@@ -797,8 +804,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         var reclaimed = false
         for w in mainWindows where w.browsers.reclaimMemoryNow() { reclaimed = true; break }
         if !reclaimed { _ = MCPServer.shared.reclaimMemoryNow() }
+        let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
         for w in mainWindows {
-            w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter)
+            w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter, recent: recent)
         }
         if let lastPressure, lastPressure != pressure { CraLog.note("memory pressure \(lastPressure.rawValue) → \(pressure.rawValue)") }
         lastPressure = pressure
@@ -902,10 +910,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ChromeKeepActiveSites.apply(store: store)
         // …and the sidebar in its bookmarks, a pinned tab's new page title too.
         bookmarksMirror?.push()
+        let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
         for w in mainWindows {
-            w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter)
+            w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter, recent: recent)
             w.releaseHiddenFrames(now: composition.clock.now)
-            if settings.tabSleepTimerEnabled { w.browsers.sleepIdleTabs(.timer(settings.tabSleepAfter)) }
+            if settings.tabSleepTimerEnabled { w.browsers.sleepIdleTabs(.timer(settings.tabSleepAfter), recent: recent) }
             // Pages already slept hold a browser and a window each for the session: past the budget they close (#616).
             w.browsers.closeSleptPages()
         }
@@ -1169,6 +1178,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidResignActive(_ notification: Notification) {
         composition.sync.appBecame(active: false)
+        store.flushSavesAsync()
+        PageHistoryStore.shared.flushAllAsync()
     }
 
     /// ⌘⇥ back to Cra in full screen on another Space (a second display's, #1280) with a video in Picture in Picture:
@@ -1422,6 +1433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         MCPServer.shared.stop()
         MCPServer.shared.flushSaves()
         store.saveAll()
+        PageHistoryStore.shared.flushAll()
         PageWatchService.shared.flush()
     }
 
@@ -1430,6 +1442,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         isRelaunching = true
         for w in mainWindows { w.saveFrameNow() }
         store.saveAll()
+        PageHistoryStore.shared.flushAll()
         PageWatchService.shared.flush()
     }
 
@@ -2685,6 +2698,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard let path = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"], !path.isEmpty else { return }
         FileManager.default.createFile(atPath: path, contents: nil)
         commandFileOffset = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? UInt64) ?? 0
+        // Emptied now, not when first read: that came after a Copy that writes to the board itself (SelectionTranslator).
+        if ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil { _ = Self.pasteboard }
         // A script writes only after this line: the file above starts empty.
         CraLog.note("pid \(getpid()) reads commands from CRA_COMMAND_FILE")
         commandFilePoll = composition.clock.every(0.15) { [weak self] in
@@ -2741,6 +2756,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if PeekInWindowHost.around(window.firstResponder as? NSView)?.level == .find { return event }
             let inPanel = fromBar || fromSettings
             guard window.windowController is MainWindowController || window === self.main.window || inPanel else { return event }
+            // macOS's key for the next window is AppKit's, whatever it types here (#2530).
+            if event.isNextWindowKey { return event }
             if !inPanel, self.undoClosedTab(event) { return nil }
             guard let resolved = self.bindings.resolvedAction(for: event) else { return event }
             let action = resolved.action
@@ -3160,6 +3177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Keys the page let through (the bridge's KeyEvent). Anything we know runs here;
     /// returning false lets the bridge pass the key on to the menu bar (⌘Q, ⌘H…).
     func handleUnhandledKey(_ event: NSEvent) -> Bool {
+        if event.isNextWindowKey { return false }
         if undoClosedTab(event) { return true }
         let resolved = bindings.resolvedAction(for: event)
         // Chromium's page view takes every key equivalent before the menu bar, ⌘ or not, and
@@ -3209,7 +3227,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Arc: ⌘Z brings back the tab you closed last (closing registers an undo, GitHub #21), undoes
-    /// the last Tidy, or puts back a favorite taken off with Remove Favorite (#806), unless the keyboard
+    /// the last Tidy, puts back an empty space Delete Space took (#2320), or a favorite taken off with Remove Favorite
+    /// (#806), unless the keyboard
     /// is in something with text to undo: a text field, or an editable element in a page (Chromium's
     /// page view reports its ui::TextInputType, 0 = none). On an Easel, ⌘Z undoes canvas edits instead. On Open folders on
     /// cards, ⌘Z right after New Group with Tab or New Group with N Tabs takes the group back, also from the group's name
@@ -3218,7 +3237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard Shortcut("z", .command).matches(event), !easelHasKey(event), let owner = browser ?? main else { return false }
         if textFieldHasKey(event) { return undoNewGroupFromNameField(event, in: owner) }
         // The last thing to undo may be a new group or a tidy (Arc's "Undo Tidy Tabs"); a tab closed since comes first.
-        if undoNewGroup(in: owner) || store.undoTidy() || undoRemoveFavorite(in: owner) { return true }
+        if undoNewGroup(in: owner) || store.undoTidy() || undoDeleteSpace(in: owner) || undoRemoveFavorite(in: owner) { return true }
         // ⇧⌘T's reopen, counted as its use, but with ⌘Z's own step after Delete Folder (#1207).
         store.recordCommandUse("reopenClosedTab")
         reopenClosedTab(undo: true, in: owner)
@@ -3243,6 +3262,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let group = store.groupToUndo
         return TabGroupEdits.undoesFromNameField(renaming: owner.sidebarUI.renamingID, typed: typed, made: group,
                                                  name: group.flatMap { store.item($0)?.title }) && undoNewGroup(in: owner)
+    }
+
+    /// ⌘Z's Delete Space undo in the front window, unless something closed since comes back first.
+    private func undoDeleteSpace(in owner: MainWindowController) -> Bool {
+        guard keyLittleWindow == nil, !owner.isStandalone else { return false }
+        return store.undoDeleteSpace(in: owner.windowID, peek: owner.closedPeek)
     }
 
     /// ⌘Z's Remove Favorite undo in the front window, unless something closed since comes back first.
@@ -3271,6 +3296,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return true
         }
         return false
+    }
+
+    /// The focused space's picked rows in sidebar order, or `open` alone with nothing picked (#2368).
+    private func rowsToGroup(open: UUID?) -> [UUID] {
+        let space = main.focusedSpaceID
+        let picked = main.sidebarUI.multiSelection.filter { store.spaceID(ofItem: $0) == space }
+        let order = store.pickableRows(in: space, window: main.windowID).map(\.id)
+        return TabGroupEdits.targetsForNewGroup(picked: picked, order: order, folders: store.folderChain(of:), open: open)
+    }
+
+    /// A new group on cards holding `rows`. The picks are cleared so Escape reaches its name field.
+    private func groupRows(_ rows: [UUID]) {
+        let group: UUID? = switch rows.count {
+        case 0: nil
+        case 1: store.newGroup(with: rows[0])
+        default: store.newGroup(with: rows)
+        }
+        guard let group else { NSSound.beep(); return }
+        if !main.sidebarUI.multiSelection.isEmpty { main.sidebarUI.clearPicks() }
+        main.sidebarUI.renamingID = group
     }
 
     func perform(_ id: String) {
@@ -3364,13 +3409,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "editURL": main.openCommandBar(.editURL)
         case "newFolder":
             guard !main.isBlank else { break }
+            // Picked tabs go in the new folder, as in Arc 1.152.0 (real clicks, #2516).
+            let picks = rowsToGroup(open: nil)
+            if store.settings.folderCards, !picks.isEmpty { groupRows(picks); break }
             // On Open folders on cards Dia's New Group: an empty Group N at the top of Today, its name ready to type.
             if store.settings.folderCards {
                 if let group = store.newGroup(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
                 break
             }
-            // Arc's New Folder: an empty folder at the end of Pinned, its name ready to type (#1649).
-            if let f = store.newFolder(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = f.id }
+            // Arc's New Folder: at the end of Pinned, its name ready to type (#1649).
+            guard let f = store.newFolder(inSpace: store.focusedSpace.id) else { break }
+            if !picks.isEmpty {
+                store.withPinningWindow(main.windowID) { store.moveItems(picks, to: f.id, index: nil) }
+                main.sidebarUI.clearPicks()
+            }
+            main.sidebarUI.renamingID = f.id
         case "newSpace": main.beginSpaceCreation()
         case "newProfile": if !main.isIncognito, let w = main.window { main.showNewProfileDialog(over: w) }
         case "share": main.shareSelectedPage()
@@ -3459,7 +3512,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "cast": if main.currentBrowser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { main.showToast(L10n.tr("Nothing to Cast")) }
         case "taskManager": openTaskManager()
         case "showArchive": main.showLibrary(.archive)
-        case "clearArchive": store.clearArchive()
+        case "clearArchive": SidebarMenus.confirmClearArchive(store)
         case "stayOnTop": main.toggleStayOnTop()
         case "allowAppleEventsJavaScript": store.settings.allowAppleEventsJavaScript.toggle()
         case "appearanceAutomatic": store.settings.websiteAppearance = .automatic
@@ -3532,8 +3585,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "openLibrary": main.toggleLibrary()
         // Arc's View History (⌘Y): Chromium's page in the space's profile, not the archive (#590).
         case HistoryPage.action:
+            let fromIncognito = store.isIncognito(space: store.focusedSpaceID(window: main.windowID))
             let normal = useNormalWindow()
-            _ = store.createTab(url: HistoryPage.url, select: true)
+            let space = store.focusedSpaceID(window: normal.windowID)
+            let open = fromIncognito ? store.visibleTabs(in: space).compactMap { t in
+                t.tab.map { (id: t.id, url: $0.url, lastActive: $0.timeLastActiveAt ?? t.createdAt) }
+            } : []
+            if let tab = HistoryPage.reused(fromIncognito: fromIncognito, tabs: open) {
+                store.selectTab(tab, in: space, window: normal.windowID)
+            } else {
+                _ = store.createTab(url: HistoryPage.url, select: true)
+            }
             normal.showWindow(nil)
         // View Downloads (⇧⌘J) is a show/hide toggle like Open Library, as in Arc (LibraryShortcut, #649). The other
         // pages' commands (no key of their own) show their page: the command bar and scripts ask for a page.
@@ -3577,22 +3639,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // New Group with Tab on Open folders on cards: with rows picked in the sidebar, group every pick in sidebar
         // order (as ⌘W, ⇧⌘C and ⌘D act on the picks) and clear the picks so Escape reaches the group's name field;
         // otherwise group the open tab alone (#2368).
-        case "newGroupWithTab":
-            let space = main.focusedSpaceID
-            let picked = main.sidebarUI.multiSelection.filter { store.spaceID(ofItem: $0) == space }
-            let order = store.pickableRows(in: space, window: main.windowID).map(\.id)
-            let targets = TabGroupEdits.targetsForNewGroup(picked: picked, order: order, folders: store.folderChain(of:), open: current)
-            let group: UUID? = switch targets.count {
-            case 0: nil
-            case 1: store.newGroup(with: targets[0])
-            default: store.newGroup(with: targets)
-            }
-            if let group {
-                if !main.sidebarUI.multiSelection.isEmpty { main.sidebarUI.clearPicks() }
-                main.sidebarUI.renamingID = group
-            } else {
-                NSSound.beep()
-            }
+        case "newGroupWithTab": groupRows(rowsToGroup(open: current))
         // Dia's New Tab in Group (⌥⌘T): ⌘T's bar for the open tab's group, as the group's menu opens it; the address typed
         // there opens at the group's end.
         case "newTabInGroup":
@@ -3632,6 +3679,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "quickActions":
             showSettingsWindow()
             settingsController?.showQuickActions()
+        case "editAdBlockFilters": editAdBlockFilters()
         // Arc's Share Arc opens "Share Arc with a friend" on the browser window; Cra's opens Share Cra with a Friend on a
         // normal one (a Little Window or an incognito window has no Library or Settings to share from).
         case "shareCra":
@@ -3707,7 +3755,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let count = { (id: UUID) in self.store.item(id)?.children.count ?? 0 }
         guard SpaceDeletion.asksFirst(pinned: count(space.pinnedContainerID), today: count(space.todayContainerID),
                                       favorites: count(space.favoritesContainerID), sharedFavorites: store.settings.sharedFavorites) else {
-            store.deleteSpace(space.id)
+            if store.deleteEmptySpace(space.id) {
+                (window?.windowController as? MainWindowController ?? main)?
+                    .showToast(L10n.tr("Space deleted! Use"), keyCap: ("⌘Z", L10n.tr("to undo.")))
+            }
             return
         }
         let a = AppDialog(title: L10n.tr("Delete your “\(space.title)” Space?"),
@@ -3723,6 +3774,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func showSettingsWindow(on place: SettingsPlace) {
         showSettingsWindow()
         settingsController?.show(place)
+    }
+
+    /// Edit Ad Block Filters…: the filters of the ad blocker in use, ready to type in (AdBlockFilters).
+    private func editAdBlockFilters() {
+        switch AdBlockFilters.destination(for: store.settings.adBlocker, copies: UBlockOriginInstall.shared.copies) {
+        case .myFilters:
+            showSettingsWindow()
+            settingsController?.editFilters()
+        case .page(let url):
+            openInNormalWindow(url)
+        case .adBlockerSetting:
+            CraLog.note("ad block filters: uBlock Origin isn't installed")
+            showSettingsWindow()
+            settingsController?.showAdBlocker()
+        }
     }
 
     /// Settings ▸ Shortcuts with `action` chosen (Use Both's "Edit the shortcut", #374).

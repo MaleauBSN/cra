@@ -4,6 +4,8 @@ translation that can't fill its values or a broken shipped list, never on text t
 import contextlib
 import importlib.util
 import io
+import json
+import os
 import re
 import shutil
 import tempfile
@@ -14,6 +16,41 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("l10n", ROOT / "scripts/l10n.py")
 l10n = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(l10n)
+
+# Read-only repo-wide scan caches (mirroring Tests/test_lint.py). Used ONLY by repo-invariant tests so
+# unit tests that monkeypatch l10n.L10N / l10n.ENGLISH_LIST / l10n.PLUGINS / l10n.keys stay isolated.
+_orig_keys = l10n.keys
+_orig_plain = l10n.plain
+_keys_cache = None
+_plain_cache = None
+_sources_cache = None
+
+
+def _repo_keys():
+    global _keys_cache
+    if _keys_cache is None:
+        _keys_cache = _orig_keys()
+    return _keys_cache
+
+
+def _repo_plain():
+    global _plain_cache
+    if _plain_cache is None:
+        _plain_cache = _orig_plain()
+    return _plain_cache
+
+
+def _repo_sources():
+    global _sources_cache
+    if _sources_cache is None:
+        seen, out = set(), []
+        for folder, _ in l10n.SOURCES:
+            for path in sorted((ROOT / folder).rglob("*.swift")):
+                if path not in seen:
+                    seen.add(path)
+                    out.append((str(path.relative_to(ROOT)), path.read_text(encoding="utf-8")))
+        _sources_cache = out
+    return _sources_cache
 
 
 class Keys(unittest.TestCase):
@@ -62,7 +99,7 @@ class WordsInValues(unittest.TestCase):
 
     def test_counts_go_through_plural_not_a_key_for_one_and_a_key_for_the_rest(self):
         """Russian has other words for 2 tabs and 5 tabs, which "1 tab" and "%@ tabs" can't give it (#2406)."""
-        found = l10n.keys()
+        found = _repo_keys()
         for old in ("1 rule", "%@ rules", "1 list", "%@ lists", "%@ of 1 tab", "%@ of %@ tabs", "%@ of 1 favorite", "%@ of %@ favorites",
                     "New Group with %@ Items", "New Group with %@ Tabs", "New Folder with %@ Items", "Share %@ Items…"):
             self.assertNotIn(old, found)
@@ -72,9 +109,8 @@ class WordsInValues(unittest.TestCase):
 
     def test_no_text_in_cras_code_picks_english_words_inside_a_value(self):
         found = []
-        for folder, _ in l10n.SOURCES:
-            for path in sorted((ROOT / folder).rglob("*.swift")):
-                found += [f"{path.relative_to(ROOT)}:{line}" for line in l10n.words_in_values(path.read_text(encoding="utf-8"))]
+        for rel, text in _repo_sources():
+            found += [f"{rel}:{line}" for line in l10n.words_in_values(text)]
         self.assertEqual(found, [])
 
 
@@ -84,20 +120,20 @@ class NotText(unittest.TestCase):
     def test_no_state_is_read_from_the_start_of_a_translated_text(self):
         """Settings ▸ AI ▸ Agents looked for the translated "Could not start" in the server's English words."""
         found = []
-        for folder, _ in l10n.SOURCES:
-            for path in sorted((ROOT / folder).rglob("*.swift")):
-                code = l10n.strip_comments(path.read_text(encoding="utf-8"))
-                found += [f"{path.name}: {m.group(0)}" for m in re.finditer(r"has(?:Prefix|Suffix)\(\s*L10n\.\w+\([^)]*", code)]
+        for rel, text in _repo_sources():
+            code = l10n.strip_comments(text)
+            found += [f"{os.path.basename(rel)}: {m.group(0)}" for m in re.finditer(r"has(?:Prefix|Suffix)\(\s*L10n\.\w+\([^)]*", code)]
         self.assertEqual(found, [])
 
     def test_the_docks_process_name_is_not_text(self):
         """The window server calls the Dock "Dock" in every language; translated, Mission Control was never seen (#698)."""
-        places = [place for k in l10n.keys().values() if k.text == "Dock" for place in k.places]
+        places = [place for k in _repo_keys().values() if k.text == "Dock" for place in k.places]
         self.assertEqual([p for p in places if "WindowCoverage" in p], [])
 
 
 class PlainText(unittest.TestCase):
-    """iPhone text that skips L10n fails the check, so a new screen can't ship words no translator sees."""
+    """Text that skips L10n on the iPhone, or in the Mac files checked so far (#2486), fails the check, so a new
+    screen can't ship words no translator sees."""
 
     def plain(self, swift):
         return [text for _, text in l10n.plain_in(swift)]
@@ -123,8 +159,25 @@ class PlainText(unittest.TestCase):
                       '// a comment with "Some Words"', 'let id = "menu-row-displayOptions"', 'URL(string: "https://example.com/Some")'):
             self.assertEqual(self.plain(swift), [], swift)
 
-    def test_every_iphone_text_goes_through_l10n_or_is_listed(self):
-        self.assertEqual(l10n.plain(), [])
+    # promise: #2486
+    def test_what_the_mac_app_puts_on_screen_is_found_and_its_log_is_not(self):
+        def shown(swift):
+            return [text for _, text in l10n.shown_in(swift)]
+        self.assertEqual(shown('window.title = title.isEmpty ? "Little Window" : title'), ["Little Window"])
+        self.assertEqual(shown('Text(copied ? L10n.tr("Copied") : "Copy Link")'), ["Copy Link"])
+        self.assertEqual(shown('Toggle(home ? "\\(p.name) (its settings)" : p.name, isOn: on)'), ["%@ (its settings)"])
+        self.assertEqual(shown('AppDialog(title: "Clear it?", message: "It is gone for good.")'), ["Clear it?", "It is gone for good."])
+        self.assertEqual(shown('showToast("No article to read"); view.toolTip = "Close Tab"'), ["No article to read", "Close Tab"])
+        for swift in ('CraLog.note("tab sleep discards the page")', 'Text(L10n.tr("Close Tab"))', 'Text("Cra")',
+                      'CraLog.note(f.stringValue == old ? "name unchanged" : "new name here")', 'SettingsHeader("Links")'):
+            self.assertEqual(shown(swift), [], swift)
+        files = [os.path.basename(p) for p in l10n.mac_files()]
+        self.assertIn("MCPAgentInstaller.swift", files)
+        self.assertNotIn("MCPPage.swift", files)
+        self.assertNotIn("PerformancePane.swift", files)
+
+    def test_every_checked_text_goes_through_l10n_or_is_listed(self):
+        self.assertEqual(_repo_plain(), [])
 
     def test_a_listed_text_that_is_gone_fails(self):
         saved = l10n.ENGLISH_LIST
@@ -188,30 +241,33 @@ class Pieces(unittest.TestCase):
     def test_check_refuses_a_piece_of_a_sentence(self):
         piece = l10n.Key("Open in ", "tr")
         piece.platforms, piece.places = {"mac"}, ["Sources/Cra/App/AppDelegate.swift:1"]
-        saved = l10n.keys
+        saved_keys, saved_plain = l10n.keys, l10n.plain
         l10n.keys = lambda: {piece.text: piece}
+        l10n.plain = lambda: []
         out = io.StringIO()
         try:
             with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
                 l10n.check()
         finally:
-            l10n.keys = saved
+            l10n.keys, l10n.plain = saved_keys, saved_plain
         self.assertEqual(stop.exception.code, 1)
         self.assertIn("AppDelegate.swift:1: 'Open in ' is part of a sentence", out.getvalue())
 
     def test_no_key_in_cras_code_is_part_of_a_sentence(self):
-        self.assertEqual([k.text for k in l10n.keys().values() if l10n.piece_of_a_sentence(k.text)], [])
+        self.assertEqual([k.text for k in _repo_keys().values() if l10n.piece_of_a_sentence(k.text)], [])
 
 
 class Check(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         shutil.copytree(ROOT / "resources/l10n/en.lproj", self.folder / "en.lproj")
-        self.saved = l10n.L10N
+        self.saved = (l10n.L10N, l10n.keys, l10n.plain)
         l10n.L10N = str(self.folder)
+        l10n.keys = _repo_keys
+        l10n.plain = _repo_plain
 
     def tearDown(self):
-        l10n.L10N = self.saved
+        l10n.L10N, l10n.keys, l10n.plain = self.saved
         shutil.rmtree(self.folder)
 
     def language(self, code, text):
@@ -256,20 +312,26 @@ class Check(unittest.TestCase):
 class LeftInEnglish(unittest.TestCase):
     """Texts yyamandevrim found in Settings that no language could translate (PR #2444)."""
 
+    def test_a_bundled_live_folder_plugins_command_is_translated(self):
+        # Settings ▸ Shortcuts and the command bar show these from resources/live-folder-plugins/*/manifest.json.
+        keys = _repo_keys()
+        self.assertIn("New GitHub Live Folder", keys)
+        self.assertIn("Subscribe to an RSS or Atom feed as a live folder in your sidebar.", keys)
+
     def test_the_app_icons_detail_line_is_translated(self):
-        self.assertIn("%@ mark on %@", l10n.keys())
+        self.assertIn("%@ mark on %@", _repo_keys())
         source = (ROOT / "Sources/Cra/UI/Settings/AppIconPicker.swift").read_text(encoding="utf-8")
         self.assertIn('L10n.tr("Ready-made")', source)
 
     def test_profile_names_are_joined_in_one_place_with_a_translated_and(self):
         for path in sorted((ROOT / "Sources/Cra/UI/Settings").glob("*.swift")):
             self.assertNotIn('+ " and " +', path.read_text(encoding="utf-8"), path.name)
-        self.assertIn("%@ and %@", l10n.keys())
+        self.assertIn("%@ and %@", _repo_keys())
 
     def test_text_the_russian_catalog_could_not_reach_is_translated(self):
         """Found reading the complete Russian catalog (PR #2445): English words put into translated sentences."""
         core, app = ROOT / "Packages/CraCore/Sources/CraCore", ROOT / "Sources/Cra/UI"
-        keys = l10n.keys()
+        keys = _repo_keys()
         wanted = ("%@ from %@", "Return to Agent", "Return (Not Waiting)", "Return this tab to the waiting agent now.",
                   "Move to Folder", "Move to Group", "New Folder", "New Group", "Split View", "Easel")
         self.assertEqual([k for k in wanted if k not in keys], [])
@@ -281,6 +343,128 @@ class LeftInEnglish(unittest.TestCase):
         # What is shared goes into the question in Cra's language.
         for path in ("Sidebar/List/SidebarMenus.swift", "Windows/AppDialog.swift", "../Services/EaselShare.swift"):
             self.assertNotRegex((app / path).read_text(encoding="utf-8"), r'kind: (String = )?"')
+
+    # promise: #2486
+    def test_text_the_turkish_catalog_could_not_reach_is_translated(self):
+        """Found looking through Cra in Turkish: English that stayed on screen with every text translated (#2486)."""
+        # A Settings row translates the text it is given, but one with a value in it is no key by then.
+        opening = re.compile(r'(?:SettingsFootnote\(|\bdetail:)\s*(?=")')
+        for path in sorted((ROOT / "Sources/Cra/UI/Settings").glob("*.swift")):
+            code = l10n.strip_comments(path.read_text(encoding="utf-8"))
+            for m in opening.finditer(code):
+                literal = code[m.end():l10n.scan_literal(code, m.end())]
+                self.assertEqual(l10n.interpolations(literal), [], f"{path.name}: {literal} needs L10n.tr")
+        settings = (ROOT / "Sources/Cra/UI/Settings/ProfilesPane.swift").read_text(encoding="utf-8")
+        self.assertIn('(L10n.tr("Passwords"), "key.fill"', settings)
+        # A command's name is its English key: New Group and Manage Spaces… in a space's menu.
+        menus = (ROOT / "Sources/Cra/UI/Sidebar/List/SpaceColumnView.swift").read_text(encoding="utf-8")
+        self.assertNotRegex(menus, r"title \?\? KeyBindingRegistry")
+        self.assertNotIn("title: TabGroupEdits.commandName(", menus)
+        tabs = (ROOT / "Packages/CraCore/Sources/CraCore/TabsMenu.swift").read_text(encoding="utf-8")
+        self.assertNotIn("title = TabGroupEdits.commandName(", tabs)
+        # What Cra says after adding itself to an agent, and the Reader's toast.
+        installer = (ROOT / "Sources/Cra/Services/MCPAgentInstaller.swift").read_text(encoding="utf-8")
+        self.assertNotRegex(installer, r'say\("|message \+ " [A-Z]|: " Cra asks')
+        agents = (ROOT / "Packages/CraCore/Sources/CraCore/MCPAgentSetup.swift").read_text(encoding="utf-8")
+        self.assertNotIn('afterAdding: "', agents)
+        reader = (ROOT / "Sources/Cra/UI/Windows/MainWindowController+Reader.swift").read_text(encoding="utf-8")
+        self.assertNotIn('showToast("', reader)
+
+
+class LiveFolderPlugins(unittest.TestCase):
+    def test_live_folder_manifest_titles_and_descriptions_are_extracted(self):
+        found = _repo_keys()
+        manifests = list(l10n.plugin_manifests())
+        self.assertGreaterEqual(len(manifests), 6)
+        for rel, data in manifests:
+            cmd = data.get("command") or {}
+            for field in ("title", "description"):
+                if cmd.get(field):
+                    self.assertIn(cmd[field], found, rel)
+                    self.assertIn("mac", found[cmd[field]].platforms, rel)
+
+    def test_manifest_extraction_reads_custom_plugin_folder(self):
+        saved = l10n.PLUGINS
+        with tempfile.TemporaryDirectory() as folder:
+            plugin = Path(folder) / "demo"
+            plugin.mkdir()
+            (plugin / "manifest.json").write_text(json.dumps({
+                "id": "cra.demo",
+                "command": {"title": "New Demo Live Folder", "description": "Watch demo items."},
+            }), encoding="utf-8")
+            l10n.PLUGINS = folder
+            try:
+                extracted = list(l10n.plugin_manifests())
+            finally:
+                l10n.PLUGINS = saved
+        self.assertEqual(len(extracted), 1)
+        self.assertEqual(extracted[0][1]["command"]["title"], "New Demo Live Folder")
+        self.assertEqual(extracted[0][1]["command"]["description"], "Watch demo items.")
+
+
+class CoreAndShownGuardrails(unittest.TestCase):
+    def test_core_shown_catches_unlocalized_cracore_ui_constants_and_skips_safe_ones(self):
+        hits = lambda swift: [text for _, text in l10n.core_shown_in(swift)]
+        self.assertEqual(hits('public static let actionName = "New ChatGPT Message"'), ["New ChatGPT Message"])
+        self.assertEqual(hits('public static let menuTitle: String = "Share Cra"'), ["Share Cra"])
+        self.assertEqual(hits('static let changedSummary = "The page changed."'), ["The page changed."])
+        self.assertEqual(hits('DialogAction("Delete Folder")'), ["Delete Folder"])
+        for swift in (
+            'public static let actionName = L10n.key("New ChatGPT Message")',
+            'public static var changedSummary: String { L10n.tr("The page changed.") }',
+            'let title = "Cra"',
+            'let internalNote = "Not a UI field name"',
+        ):
+            self.assertEqual(hits(swift), [], swift)
+        files = [os.path.basename(p) for p in l10n.core_files()]
+        self.assertIn("AppMenu.swift", files)
+        self.assertNotIn("MobileArchive.swift", files)
+        self.assertNotIn("PerfInsights.swift", files)
+        self.assertNotIn("MCPSnapshot.swift", files)
+        self.assertNotIn("SettingsIndex+Entries.swift", files)
+
+    def test_surgical_shown_additions_catch_new_controls_without_false_positives(self):
+        shown = lambda swift: [text for _, text in l10n.shown_in(swift)]
+        for swift, want in (
+            ('ShareLink("Share Page", item: url)', ["Share Page"]),
+            ('LabeledContent("Version", value: v)', ["Version"]),
+            ('DisclosureGroup("Advanced") { EmptyView() }', ["Advanced"]),
+            ('view.setAccessibilityValue("Enabled State")', ["Enabled State"]),
+            ('view.setAccessibilityTitle("Close Sidebar")', ["Close Sidebar"]),
+            ('button.alternateTitle = "Stop Loading"', ["Stop Loading"]),
+            ('item.attributedTitle = "Custom Title"', ["Custom Title"]),
+        ):
+            self.assertEqual(shown(swift), want, swift)
+        for swift in ('NSMenu(title: "Internal Menu")', 'SettingsToggleRow("Row", detail: "Explains it.")'):
+            self.assertEqual(shown(swift), [], swift)
+
+    def test_plain_error_puts_l10n_first_and_restricts_tsv_to_non_ui_text(self):
+        saved = (l10n.ENGLISH_LIST, l10n.plain_files, l10n.mac_files, l10n.core_files)
+        with tempfile.TemporaryDirectory() as folder:
+            swift = Path(folder) / "Sample.swift"
+            swift.write_text('Text("Hello World")\n', encoding="utf-8")
+            empty_tsv = Path(folder) / "empty.tsv"
+            empty_tsv.write_text("", encoding="utf-8")
+            l10n.ENGLISH_LIST = str(empty_tsv)
+            l10n.plain_files, l10n.mac_files, l10n.core_files = (lambda: [str(swift)]), (lambda: []), (lambda: [])
+            try:
+                problems = l10n.plain()
+            finally:
+                l10n.ENGLISH_LIST, l10n.plain_files, l10n.mac_files, l10n.core_files = saved
+        self.assertEqual(len(problems), 1)
+        self.assertIn("wrap user-facing text in L10n.tr(…)", problems[0])
+        self.assertIn("only list non-UI text that nobody reads", problems[0])
+
+
+class NonNativeKeycap(unittest.TestCase):
+    def test_spelled_out_shortcuts_are_caught_and_native_wording_passes(self):
+        for bad in ("Press Command + F", "Press Shift + Enter", "Press Command E", "Hit Control + Tab", "Press Option Esc"):
+            self.assertIsNotNone(l10n.non_native_keycap(bad), bad)
+        for good in ("Option-click a link", "Control-click", "Choose Option A or Option B", "Open Command Bar", "Press ⌘F", "Press ⇧↩"):
+            self.assertIsNone(l10n.non_native_keycap(good), good)
+
+    def test_no_key_in_cras_code_spells_out_a_macos_shortcut(self):
+        self.assertEqual([(k.places[0], k.text) for k in _repo_keys().values() if l10n.non_native_keycap(k.text)], [])
 
 
 if __name__ == "__main__":

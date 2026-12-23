@@ -149,6 +149,13 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   in the site's colour (hard-coded, e.g. YouTube #FF0000, GitHub #743FC7; glow in the same colour) before the
   field, placeholder "Search…", rows reduced to the typed search tinted with that colour. Backspace on the empty
   field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all.
+  With no matching past search only the typed row was listed (here and in ChatGPT's scope on 1.174). A reporter's recording of
+  1.167.1 (23 Dec, #2478) shows what happens with one: `s` in GitHub's scope completes to `swi` in the field ("wi" selected),
+  the past search is the first row and selected, the typed `s` the second, both with a magnifier. A second
+  recording (23 Dec, `swi` searched more than once and `swift` last) shows several: every past search that begins with what is
+  typed is above the typed row (`s`: swi, swift, s; `sw`: swift, swi, sw), and one made exactly as typed stays first and
+  completes nothing (`swi`: swi, swift). Cra does the same (`SiteSearchHistory`), always the newest first ([U] what puts `swi`
+  before `swift` for `s` but after it for `sw`). With nothing typed Arc listed one visited page of the site's; Cra lists none.
 - [O capture] Site Search with "Space or Tab" enabled (19 Dec 2026, reporter's Arc capture in #2048): when
   `Space or Tab` is picked in `chrome://settings/searchEngines`, Arc draws `Search <name> [Tab] or [Space]`,
   with "or" in the hint's grey and equal gaps around "or" matching the hint-to-Tab gap. Cra: CommandBarScopeHint.
@@ -548,7 +555,8 @@ No decompiler, so property names and types are observed; the algorithms are infe
   last one hidden or used as the "insert a pane here" handle when `displayInteractivePaneInsertionDraggerHandle`.
 - [O] Resize: `PaneResizeState { initialClickLocationInDragHandle: CGPoint, canSnapToCenter, isCenterSnapped }`
   driven by `handleDraggerPanGesture:` (NSPanGestureRecognizer) and `handleDraggerDoubleClickGesture:`
-  (double-click a handle = reset to equal widths, [I]). Dragging snaps to the 50/50 centre when allowed.
+  (double-click a handle = the two panes beside it share their combined width equally; a third pane and the
+  selection stay: giladgd's Arc comparison in #2320, item 14, Dec 2026). Dragging snaps to the 50/50 centre when allowed.
   Pane add/remove animates via `StateTransition` (collapsed ↔ expanded, remove on completion).
 - [O] Panes are hosted in `SplitViewContentPaneView: NSView { contentView, contentConstraints:
   LayoutConstraintsMap<NSLayoutConstraint.Attribute>, lockContentWidth: Bool, lockedContentAlignment:
@@ -680,7 +688,7 @@ No decompiler, so property names and types are observed; the algorithms are infe
    `BrowserManager.show` to a set of visible tabs and `onWebFrame` to deliver per-tab rects.
 3. Resize: pan on the handle updates factors; during the drag freeze each page window's size (Cra already
    has `frozenWebBounds`) and only move it, resize once on mouse-up (Arc's lockContentWidth/throttle);
-   double-click = equal widths; snap at 50/50.
+   double-click = its two panes equal; snap at 50/50.
 4. Creation: ⌃⇧= adds an empty pane (placeholder with dashed border + command bar); drag a sidebar tab onto
    the content card: edges insert, centre replaces; option-click a tab adds it as a pane; context menu
    "Open in Split View"; "Separate", "Flip orientation", "Close pane".
@@ -1462,6 +1470,11 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   command bar, as with nothing picked; the picks stay picked, and Esc closes the bar and the empty pane. Arc has no
   key for the picks: Open in Split View in their menu is the only way to split them. Esc doesn't clear Arc's picks.
   Cra: ⌃⇧= unchanged; the menu row is pinned by Tests/Scenarios/picked-tabs-split.scenario.
+- [O live] Arc 1.152.0, 23 Dec 2026 (issue #2516, offline copy on a fake home, three throwaway Today tabs, New Folder on a shortcut):
+  New Folder first asks for a name in a dialog ("New Folder…", "What are you organizing?", Cancel, Create). With two
+  tabs picked by real clicks, both went in the new folder in sidebar order; with only the open tab it was empty. Each
+  folder went to the end of Pinned. Cra: the same, with the name typed in the row, pinned by
+  Tests/Scenarios/new-folder-picked-tabs.scenario.
 - [O live] Arc 1.175, 5 Dec 2026 (issue #1226, a Blank Window with example.com): View ▸ Add Split View, then one real click
   on the example.com pane closes the command bar and the empty pane together; Esc does the same. Cra closed only the
   bar. Cra: a bar dismissed without a pick closes its empty pane (EmptyPaneBar), pinned by
@@ -2123,6 +2136,9 @@ browsers on this Mac read read-only. Dia's onboarding itself was not re-run past
   the profile's `Cookies` / `Login Data` before CEF starts (both are locked while Chromium runs) and
   only when no other instance is up, then deletes the file. Verified end-to-end against this Mac's Dia
   profile (1 login + 3052 cookies decrypted, staged, applied on relaunch, idempotent on re-run).
+  A login's `scheme` says which kind of sign-in it's for (0 a page's form, 1 Basic, 2 Digest), and Chromium only offers one
+  of the same kind; the import keeps it, and a Firefox export's `httpRealm` gives it (#2492). Until 23 Dec every one was
+  saved as 0; `repairImportedLogins` sets the ones with a sign-in box's realm (`https://host/<realm>`) to 1, once a profile.
 - [O] Cra's own Safe Storage (reported by Rainatsu, 27 Oct 2026). Until then Cra ran Chromium with
   `--use-mock-keychain`, so its profile's v10 values used the public secret "mock_password", and imports
   moved Keychain-protected data under it. Now Chromium reads "Cra Safe Storage" (account "Chromium"):
@@ -2595,6 +2611,10 @@ the arm64 slice. [O] = observed, [I] = inferred.
   under "Little Window"; the page loads in that space's profile and "Open in" / ⌘O names it. Saved as
   `{"littleWindow": {"space": "<id>"}}` (`{}` without one, as before), which older Cra reads as a plain Little
   Window. An imported `littleArc(space(id))` keeps its space.
+  Past Arc (Discussion #2480): a third match, "Host equals" (`LinkMatchStyle.host`), takes every page of one host.
+  "Contains" x.com also takes 500px.com, and "Is equal to" only the front page. It compares the hosts alone (no case,
+  port or leading `www.`; a subdomain is another host). Saved as `"match": "contains", "host": true`, which older Cra
+  reads as "Contains" instead of failing and losing every route. Scenario external-route-host-equals.
 - [O, Arc 1.173.1, reporter of #421 via AppleScript] A URL typed in ⌘T goes through the routes too: a `meet.google.com`
   or `youtube.com` route to Personal, typed from Homelab, switched the window to Personal with the tab there. A typed
   URL that matches nothing stays in the space in use (the Little Arc default does not apply). Not checked: ⌘L on an
@@ -3342,6 +3362,9 @@ Request from a Cra user (DM, 31 Oct): "the split tabs being pinned, I also need 
   magnifier match Arc's to the pixel at 2x. Left as Cra's choice: typing or arrowing keeps it open after the
   pointer leaves (not observed in Arc); picking a tab in a closed folder leaves the folder closed without
   showing the tab under it (Arc keeps a closed folder's open tab visible; Cra's 29 Oct work on that isn't on main).
+- Cra: a Split View is one row, its panes' favicons 20 pt apart and its two titles sharing the width with a hairline
+  between them ("3 Tabs" for more panes, or the split's own name), `FolderPreviewEntry` (discussion #2488). What Arc
+  does with a split was never measured.
 - [O live, Arc 1.177, 18 Dec 2026] In 2x captures over a neutral #606062 page, the two settled rim pixels
   measured grey levels 61 and 81. The search divider measured 59. Cra drew the same edges at 79 and 102
   and the divider at 70. Dark mode now draws those three details at about 62, 82 and 59 in that setup.
@@ -5192,6 +5215,12 @@ Apple Intelligence is on, so it's free and nothing leaves the Mac).
   per tab, in order, with Arc's example answered that way, put none in a wrong group. Listing Today's existing groups
   in the prompt made the model file nearly every tab into them (35 of 41 tabs went into one they had nothing to do with), so they stay out of it; a name
   the model comes up with that matches one still joins it. One-tab groups stay, as in Arc's Calendar example.
+- Cra, measured again on macOS 27.3 (20 Dec 2026, #2167, five real tab sets of 19–48 tabs, 174 in all, greedy
+  sampling): unlisted, a second tidy named its tabs afresh and only 4 of 22 joined a group the first had made.
+  Listed before the tabs ("Groups I already have: "A", "B". Give a tab one of these names when it fits."), 46 of 46
+  joined, with group quality about the same, and an unrelated "Lisbon Trip" and "Gardening" got 0 of 174 tabs
+  (#443's listing after the tabs also got 0). So from macOS 27 the prompt names up to 12 of Today's groups; on
+  macOS 26 they still stay out of it.
 
 ## Tidy titles and Tidy Tab Titles (Arc 1.171, 4 Nov 2026, Swift metadata + strings, Victor's Arc, 60 fps recordings)
 

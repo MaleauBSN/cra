@@ -132,12 +132,12 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
 
     /// Shares `id` from `home`, the profile it was set up in, with exactly `profiles` (home always among them): each
     /// gets the store's install and uses home's data for it (discussion #595's follow-up). Profiles made later don't
-    /// get it. True when anything changed.
+    /// get it. `off`: it is turned off in home, and stays off in all of them. True when anything changed.
     @discardableResult
-    public mutating func share(_ id: String, from home: String, with profiles: [String]) -> Bool {
+    public mutating func share(_ id: String, from home: String, with profiles: [String], off: Bool = false) -> Bool {
         let before = self
         let included = Array(Set(profiles + [home])).sorted()
-        shared[id] = Share(included: included, home: home)
+        shared[id] = Share(included: included, home: home, off: off)
         for profile in included { dropRemoval(id, profile: profile) }
         return self != before
     }
@@ -296,6 +296,14 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
             line += " · " + pending
         }
         return line
+    }
+
+    /// The question before profiles with their own install of `name` use `home`'s. One profile and several are two
+    /// sentences: Russian says "in the profile" and "in the other profiles" (PR #2445).
+    public static func useTitle(home: String, name: String, profiles: [String]) -> String {
+        guard profiles.count > 1 else { return L10n.tr("Use \(home)’s “\(name)” in \(profiles.first ?? "")?") }
+        let first = profiles.dropLast().joined(separator: L10n.tr(", "))
+        return L10n.tr("Use \(home)’s “\(name)” in \(first) and \(profiles[profiles.count - 1])?")
     }
 
     /// "A", "A and B", "A, B and C".

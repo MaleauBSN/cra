@@ -17,7 +17,7 @@ public enum MCPAgentPresence {
 
         public static let standard: Linger = .ten
         public var seconds: TimeInterval { TimeInterval(rawValue) }
-        public var title: String { self == .minute ? "1 minute" : "\(rawValue) seconds" }
+        public var title: String { self == .minute ? L10n.tr("1 minute") : L10n.tr("\(rawValue) seconds") }
         /// A saved number of seconds, or the standard when it is missing or not one of the choices.
         public init(saved: Int?) { self = saved.flatMap(Linger.init(rawValue:)) ?? .standard }
     }
@@ -426,6 +426,12 @@ public enum MCPAgentPresence {
         /// take the pill away, and the glow with it.
         public static func shows(enabled: Bool, pillUp: Bool, tabWatched: Bool) -> Bool {
             enabled && pillUp && tabWatched
+        }
+
+        /// How often the glow looks at its page again (it follows the sidebar and the split, and waits for a page not on
+        /// screen yet), nil for not at all: only while it could be seen. Whatever changes one of these has it look at once.
+        public static func lookInterval(enabled: Bool, pillUp: Bool, tabInFront: Bool, windowSeen: Bool) -> TimeInterval? {
+            enabled && pillUp && tabInFront && windowSeen ? 0.2 : nil
         }
 
         /// The page it marks among the tabs in front (`shown`, a split's panes in order): the tab the latest step

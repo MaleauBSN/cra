@@ -792,7 +792,7 @@ final class ShellView: NSView {
             h.onDragBegan = { [weak self] in self?.beginPaneDrag(index) }
             h.onDrag = { [weak self] d in self?.dragPane(index, delta: d) }
             h.onDragEnded = { [weak self] in self?.endPaneDrag() }
-            h.onDoubleClick = { [weak self] in self?.resetPaneWidths() }
+            h.onDoubleClick = { [weak self] in self?.evenPanes(beside: index) }
             contentContainer.addSubview(h, positioned: .below, relativeTo: sidePanel)
             handles.append(h)
         }
@@ -1217,7 +1217,8 @@ final class ShellView: NSView {
     }
 
     /// What dragging divider `index` by `delta` from where the drag began gives: whether it snaps, and the change.
-    private func paneDrag(_ index: Int, delta: CGFloat) -> (snapped: Bool, apply: () -> Void)? {
+    /// A nil `delta` evens its two panes.
+    private func paneDrag(_ index: Int, delta: CGFloat?) -> (snapped: Bool, apply: () -> Void)? {
         let ids = paneCards.map(\.tabID)
         if let start = dragStartStacks {
             var layout = SplitStackLayout(ids: ids, stacks: start, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
@@ -1247,18 +1248,19 @@ final class ShellView: NSView {
         if showsGrid { onGridResizeEnded?(gridFactors) } else { onPaneResizeEnded?(paneFactors) }
     }
 
-    private func resetPaneWidths() {
-        let n = CGFloat(max(1, paneCards.count))
-        let grid = showsGrid, stacked = showsStacks
-        if stacked, let s = splitStacks { splitStacks = SplitStackLayout.evened(s) }
-        else if grid { gridFactors = SplitGridFactors() } else { for c in paneCards { paneFactors[c.tabID] = 1 / n } }
+    /// A double-click on divider `index`: the two panes beside it share their room equally, the others stay (#2320).
+    private func evenPanes(beside index: Int) {
+        dragStartFactors = paneFactors
+        dragStartGrid = gridFactors
+        dragStartStacks = showsStacks ? splitStacks : nil
+        paneDrag(index, delta: nil)?.apply()
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = SplitPaneLayout.Constants.transitionTiming
             ctx.allowsImplicitAnimation = true
             layoutContentChildren(animated: true)
         }
-        if stacked, let s = splitStacks { onStacksResizeEnded?(s) } else if grid { onGridResizeEnded?(nil) } else { onPaneResizeEnded?(paneFactors) }
+        endPaneDrag()
     }
 
     // MARK: Tracking
@@ -1433,13 +1435,14 @@ final class ShellView: NSView {
             // the window, where another app can get the move.
             let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
                                                 .leftMouseUp, .rightMouseUp, .otherMouseUp]
-            let localMoves = moves.union([.mouseEntered, .mouseExited])
+            // A press too: a menu or a drag begun on the bar can end with the pointer away and no event to say so.
+            let localMoves = moves.union([.mouseEntered, .mouseExited, .leftMouseDown, .rightMouseDown, .otherMouseDown])
             if let local = NSEvent.addLocalMonitorForEvents(matching: localMoves, handler: { [weak self] event in
-                MainActor.assumeIsolated { self?.toolbarPointerMoved() }
+                MainActor.assumeIsolated { self?.sampleToolbarPointer() }
                 return event
             }) { toolbarMoves.append(local) }
             if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
-                MainActor.assumeIsolated { self?.toolbarPointerMoved() }
+                MainActor.assumeIsolated { self?.sampleToolbarPointer() }
             }) { toolbarMoves.append(global) }
         }
         let interval = watch ? toolbarTracker.pollInterval(receivesPointer: receivesPointer) : nil
@@ -1451,11 +1454,6 @@ final class ShellView: NSView {
             MainActor.assumeIsolated { self?.sampleToolbarPointer() }
         }
         toolbarPoll?.tolerance = interval >= 0.2 ? interval / 4 : 0.015
-    }
-
-    private func toolbarPointerMoved() {
-        // While out the fast timer already checks the bar, its followers and its popovers.
-        if !toolbarTracker.shown { sampleToolbarPointer() }
     }
 
     /// One look at the pointer.

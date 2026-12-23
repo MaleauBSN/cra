@@ -148,7 +148,7 @@ struct ShortcutsPane: View {
             .settingsSearchTarget("Pinned Tabs & Favorites")
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(.secondary)
-                let prompt = showingTabs ? L10n.tr("Search tabs, spaces or shortcuts") : L10n.tr("Type a feature name or shortcut (like “Command E”)")
+                let prompt = showingTabs ? L10n.tr("Search tabs, spaces or shortcuts") : L10n.tr("Type a feature name or shortcut (like “⌘E”)")
                 TextField("", text: $query, prompt: Text(prompt).foregroundStyle(.secondary))
                     .textFieldStyle(.plain).font(.system(size: 13))
                 if !query.isEmpty {
@@ -427,7 +427,7 @@ struct BigKeyCap: View {
 @MainActor
 enum ShortcutDescriptions {
     static func text(for a: KeyAction) -> String {
-        if let description = LiveFolderPluginStore.shared.entry(forCommand: a.id)?.package.manifest.command?.description { return description }
+        if let description = LiveFolderPluginStore.shared.entry(forCommand: a.id)?.package.manifest.command?.description { return L10n.lookup(description) }
         if let t = table[a.id] { return L10n.lookup(t) }
         if a.id.hasPrefix("item"), let n = a.id.dropFirst(4).first { return L10n.tr("Switch to the \(n). item in the sidebar. A split counts as one.") }
         if a.id.hasPrefix("space"), let n = a.id.dropFirst(5).first { return L10n.tr("Switch to the \(n). space.") }
@@ -525,6 +525,7 @@ enum ShortcutDescriptions {
         "promoteLittleWindow": L10n.key("Move the Little Window’s or Peek’s page into the space its Open in button names."),
         "closeLittleWindows": L10n.key("Close all Little Windows."),
         "settings": L10n.key("Open Settings."),
+        "editAdBlockFilters": L10n.key("Open your own ad block filters, ready to type in."),
         "shareCra": L10n.key("Copy or share a link that helps a friend move from Arc to Cra."),
         "setDefaultBrowser": L10n.key("Make Cra the default browser."),
         "importData": L10n.key("Bring tabs, spaces and extensions over from Arc or Dia."),

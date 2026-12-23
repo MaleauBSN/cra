@@ -49,7 +49,7 @@ public enum TabsMenu {
     public static let openIn = "promoteLittleWindow"
 
     /// Its name in Settings ▸ Shortcuts (Arc: "Open Little Arc or Peek in…").
-    public static let openInName = "Open Little Window or Peek in…"
+    public static let openInName = L10n.key("Open Little Window or Peek in…")
 
     /// Its title in the menu: the space the page would go to.
     public static func openInTitle(space: String) -> String { L10n.tr("Open in \(space)") }
@@ -128,7 +128,7 @@ extension TabsMenu {
         case "newFolder":
             // On cards New Group…, an empty group at the top of Today, which an incognito window has none of, as it gets no
             // New Group with Tab (TabGroupEdits.newGroup(inToday:)).
-            let title = TabGroupEdits.commandName(id, name: L10n.tr("New Folder"), cards: f.cards) + "…"
+            let title = L10n.lookup(TabGroupEdits.commandName(id, name: L10n.key("New Folder"), cards: f.cards)) + "…"
             return RowState(enabled: f.window != .blank && !f.makingSpace && !(f.cards && f.window == .incognito), title: title)
         case "nextTab", "previousTab":
             // Somewhere to go: any tab with none selected, another tab with one selected.

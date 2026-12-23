@@ -180,7 +180,8 @@ final class PerfRecorder: @unchecked Sendable {
                                  onStall: { [weak self] ms, end, mode in self?.passEnded(ms: ms, at: end, mode: mode) },
                                  onSlow: { [weak self] ms, start, mode in self?.slowPassSeen(ms: ms, at: start, mode: mode) },
                                  onHang: { [weak self] ms, start, mode in self?.hangStarted(ms: ms, at: start, mode: mode) },
-                                 onWatch: { [weak self] in self?.watchSlowSample() })
+                                 onWatch: { [weak self] in self?.watchSlowSample() },
+                                 keepWatching: { [weak self] in self?.slowSample != nil })
         observer = o
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + config.sampleInterval, repeating: config.sampleInterval, leeway: .milliseconds(500))
@@ -390,11 +391,11 @@ final class PerfRecorder: @unchecked Sendable {
         }
 
         /// Reaped here, or already by whoever else waits for Cra's children (ECHILD). One that
-        /// takes 20 s is ended: a CI runner's `sample` is slow to attach, never that slow.
+        /// takes 45 s is ended: a CI runner with too much to do took over 20 (PerfTests waits 60).
         var ended: Bool {
             var status: Int32 = 0
             if waitpid(pid, &status, WNOHANG) != 0 { return true }
-            guard Perf.now() &- started > 20_000_000_000 else { return false }
+            guard Perf.now() &- started > 45_000_000_000 else { return false }
             kill(pid, SIGKILL)
             _ = waitpid(pid, &status, 0)
             return true

@@ -550,6 +550,9 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// Scenarios: the page's DevTools host loses the page, as when Chrome shows a prerendered page in the tab, and a client
 /// new to it enables the Page domain there; the completion gets the answer.
 - (void)disconnectDevToolsHost:(void (^)(NSString *answer))completion;
+/// Scenarios: Chrome's crash report of a hung page's process, as "Exit page" in its "Page Unresponsive" dialog writes it.
+/// `found`: the page had a process to report on.
+- (void)dumpHungPage:(void (^)(BOOL found))completion;
 /// The page on screen's connection; nil before anything has committed.
 - (nullable CraSSLStatus *)sslStatus;
 - (void)notifyMoveOrResizeStarted;
@@ -811,6 +814,11 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 + (void)fetchPluginURL:(NSString *)url headers:(nullable NSDictionary<NSString *, NSString *> *)headers
           profilePath:(nullable NSString *)profilePath
            completion:(void (^)(NSInteger status, NSString *finalURL, NSString *mimeType, NSString *body))completion;
+/// fetchPluginURL as a POST of `json` (application/json), for a service whose lists only answer one (Notion, #1918).
++ (void)postPluginURL:(NSString *)url json:(NSString *)json
+             headers:(nullable NSDictionary<NSString *, NSString *> *)headers
+         profilePath:(nullable NSString *)profilePath
+          completion:(void (^)(NSInteger status, NSString *finalURL, NSString *mimeType, NSString *body))completion;
 /// Same, inside an attached target's session (Target.attachToTarget with flatten).
 + (void)sendBrowserDevToolsMethod:(NSString *)method params:(NSString *)params sessionID:(nullable NSString *)sessionID
                        completion:(void (^)(NSString * _Nullable result, NSString * _Nullable error))completion;
@@ -841,6 +849,14 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 + (void)installWebStoreExtension:(NSString *)extensionID manifest:(NSString *)manifestJSON
                      profilePath:(nullable NSString *)profilePath
                       completion:(void (^)(NSString * _Nullable error))completion;
+/// Installs the signed package `file` (.crx) in a loaded profile (nil profilePath is Default), for an extension the Web
+/// Store doesn't have, such as uBlock Origin's own releases (#2521): no prompt, the package must be `extensionID`'s and
+/// may not ask for more than `manifestJSON` (the copy the person has), and Chrome updates it from its own update address.
+/// The completion is installWebStoreExtension's. Engine -17 and later.
++ (void)installPackage:(NSString *)file extension:(NSString *)extensionID manifest:(NSString *)manifestJSON
+           profilePath:(nullable NSString *)profilePath
+            completion:(void (^)(NSString * _Nullable error))completion
+    NS_SWIFT_NAME(installPackage(_:extension:manifest:profilePath:completion:));
 /// Uninstalls an extension from a loaded profile (nil profilePath is Default) with its data, as chrome://extensions'
 /// Remove does, without asking. NO when the profile hasn't loaded (this doesn't load it), the extension isn't there,
 /// or a policy keeps it: take it out of setManagedExtensionIDs first.

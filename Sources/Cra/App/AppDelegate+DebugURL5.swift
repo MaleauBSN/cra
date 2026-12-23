@@ -70,7 +70,8 @@ extension AppDelegate {
         if dict["freezingState"] != nil { for w in mainWindows { w.browsers.logFreezingStates() }; return true }
         if let s = dict["freezeTabs"].flatMap(Double.init) {
             freezeAfter = s
-            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s) }
+            let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
+            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s, recent: recent) }
             return true
         }
         // One tab-sleeping pass with a short threshold (seconds), so it can be tried without waiting
@@ -194,6 +195,16 @@ extension AppDelegate {
         // index a scenario's files on every Mac (#1468). mediaLibraryOn=1|0: Library ▸ Media's Show Media pressed, or not.
         if let name = dict["spotlitScreenshot"] {
             ScreenshotWatcher.shared.addSpotlitForTests(named: name)
+            return true
+        }
+        // mediaIntroduction=<label>[&close=1]: "media introduction <label>: card=1|0 empty=<title> search=<alpha>", what
+        // Library ▸ Media shows, half a second after its × with close=1 (#2320).
+        if let label = dict["mediaIntroduction"] {
+            let list = (main.shell.sidebarHost as? SidebarView)?.debugLibrary
+            if dict["close"] == "1" { _ = list?.debugMediaIntroduction(close: true) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                CraLog.note("media introduction \(label): \(list?.debugMediaIntroduction(close: false) ?? "no library")")
+            }
             return true
         }
         if let v = dict["mediaLibraryOn"] { store.settings.mediaLibraryEnabled = v == "1"; return true }
@@ -424,6 +435,29 @@ extension AppDelegate {
             store.settings.personalFiltersEnabled = v != "none"
             return true
         }
+        // blockFilters=<label>: the Block lists sheet's My filters, "block filters <label>: pane=privacy sheet=1 editing=1 keys=1
+        // cursor=<at>/<length> visible=1 saved=<filters, ⏎ between lines>" (keys: the editor has them; visible: it is inside the
+        // sheet's scroll view). type=<text> types it there first; press=done|cancel|save is that button.
+        if let label = dict["blockFilters"] {
+            let window = settingsWindow?.attachedSheet
+            let editor = window?.firstResponder as? FilterTextView
+            if let text = dict["type"] { editor?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+            let lists = settingsController?.blockLists
+            switch dict["press"] {
+            case "done": lists?.done(store)
+            case "cancel": lists?.draft = nil
+            case "save": lists?.save(store)
+            default: break
+            }
+            let clip = editor?.enclosingScrollView?.superview?.enclosingScrollView?.contentView
+            let visible = editor.flatMap { e in clip.map { $0.bounds.contains(e.convert(e.visibleRect, to: $0)) && !e.visibleRect.isEmpty } }
+            CraLog.note("block filters \(label): pane=\(debugSettingsPane ?? "-") sheet=\(window == nil ? 0 : 1) "
+                        + "editing=\(lists?.draft == nil ? 0 : 1) keys=\(editor == nil ? 0 : 1) "
+                        + "cursor=\(editor.map { "\($0.selectedRange().location)/\(($0.string as NSString).length)" } ?? "-") "
+                        + "visible=\(visible == true ? 1 : 0) "
+                        + "saved=\((store.settings.personalBlockFilters ?? "-").replacingOccurrences(of: "\n", with: "⏎"))")
+            return true
+        }
         // blockListCounts=<label>: the rule counts the Privacy pane and its Advanced… sheet show, as they read them.
         if let label = dict["blockListCounts"] {
             let lists = BlockLists.shared
@@ -484,6 +518,8 @@ extension AppDelegate {
         // switcherKeysHeld=control: the next ⌃Tab finds ⌃ held, as a hand on it does, until the switcher closes (#1759).
         if let held = dict["switcherKeysHeld"] { TabSwitcher.debugKeysHeld = held == "control" ? .control : nil; return true }
         if let v = dict["switcherEscapeDown"] { TabSwitcher.debugEscapeDown = v == "1"; return true }
+        // switcherPoint=<n>: the pointer moves over that card, the first being 0 (#2320).
+        if let n = dict["switcherPoint"].flatMap(Int.init) { main.tabSwitcher.point(at: n); return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
         // window=<n> (oldest first, #1910): that browser window's switcher instead of the front one's.
         if let mode = dict["switcher"] {
@@ -849,6 +885,12 @@ extension AppDelegate {
             return true
         }
         if let n = dict["folderPreviewClick"].flatMap(Int.init) { FolderPreviewController.shared.preview?.debugClick(row: n); return true }
+        // folderPreviewMenu=<n>&label=<label>[&press=<title>]: "Cra folderPreview <label>: menu=<title>, …", the nth row's (#2488).
+        if let n = dict["folderPreviewMenu"].flatMap(Int.init) {
+            let menu = FolderPreviewController.shared.preview?.debugMenu(row: n, press: dict["press"]) ?? "closed"
+            NSLog("Cra folderPreview %@: menu=%@", dict["label"] ?? "", menu)
+            return true
+        }
         // folderPreviewSelected=<label>: "Cra folderPreview <label>: selected=<n>", the row ↑↓ and ↩ act on (#1879).
         if let label = dict["folderPreviewSelected"] {
             guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
@@ -1385,6 +1427,11 @@ extension AppDelegate {
             case "close":
                 SelectionTranslator.shared.dismiss()
                 CraLog.note("selection translate: closed")
+            case "layout":
+                CraLog.note("selection translate layout: \(SelectionTranslator.shared.debugLayout)")
+            case "scroll":
+                SelectionTranslator.shared.debugScrollText(by: -10_000)
+                CraLog.note("selection translate scroll: \(SelectionTranslator.shared.debugLayout)")
             default:
                 CraLog.note("selection translate \(step): \(SelectionTranslator.shared.debugReadout)")
             }
