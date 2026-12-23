@@ -55,12 +55,16 @@ const tests = {
         };
         const r = await call("refresh", input(), map);
         assert.deepEqual(titles(r), ["Mon & site perso · 3000", "Serveur local · 5173", "Serveur local · 8080", "⚠ Oups · 8465"]);
-        assert.equal(r.value.items[0].url, "http://localhost:3000/");
+        assert.equal(r.value.items[0].url, "http://localhost:3000/.");
         assert.equal(new Set(r.value.items.map(i => i.url)).size, 4);
     },
-    "un serveur arrêté disparaît": async () => {
-        const first = await call("refresh", input(), {3000: await serve(html("A"))});
-        assert.deepEqual(titles(await call("refresh", input(first.value.state))), []);
+    "un serveur arrêté est annoncé une fois, puis disparaît, et revient s'il redémarre": async () => {
+        const map = {3000: await serve(html("A"))};
+        const running = await call("refresh", input(), map);
+        const stopped = await call("refresh", input(running.value.state));
+        assert.deepEqual(titles(stopped), ["Arrêté : A · 3000"]);
+        assert.deepEqual(titles(await call("refresh", input(stopped.value.state))), []);
+        assert.deepEqual(titles(await call("refresh", input(stopped.value.state), map)), ["A · 3000"]);
     },
     "un serveur bloqué n'emporte pas les autres": async () => {
         const site = await serve(html("Site")), saved = {serveurs: JSON.stringify({8080: {title: "Connu"}})};
@@ -68,7 +72,7 @@ const tests = {
         assert.deepEqual(titles(first), ["Serveur local · 3000", "Connu · 8080"]);
         const next = await call("refresh", input(first.value.state), {3000: "bloqué", 5173: site});
         assert.equal(next.asked.at(-1), "3000");
-        assert.deepEqual(titles(next), ["Serveur local · 3000", "Site · 5173"]);
+        assert.deepEqual(titles(next), ["Serveur local · 3000", "Site · 5173", "Arrêté : Connu · 8080"]);
     },
     "actualise à l'ouverture d'un serveur, pas en naviguant dedans": async () => {
         const after = async (url, previousURL) => (await call("pageChanged", {...input(), url, previousURL})).value.refreshAfter;

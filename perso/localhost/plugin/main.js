@@ -60,16 +60,23 @@ function refresh(input) {
     // Les serveurs lents passent en dernier, pour ne pas retarder les autres.
     const order = [...ports].sort((a, b) => Number(!!saved[a]?.slow) - Number(!!saved[b]?.slow));
     for (const port of order) {
-        const server = Date.now() - started < budget ? probe(port) : saved[port];
+        const known = saved[port];
+        let server = Date.now() - started < budget ? probe(port) : known;
+        // Annoncé arrêté une fois, puis retiré : Cra garde une ligne dont l'onglet a été ouvert, sous son dernier titre.
+        if (!server && known && !known.stopped) server = {title: known.title, stopped: true};
         if (server) servers[port] = server;
     }
-    const items = ports.filter(port => servers[port]).map(port => ({
-        id: String(port),
-        url: "http://localhost:" + port + "/",
-        title: (servers[port].error ? "⚠ " : "") + (servers[port].title || "Serveur local") + " · " + port,
-        subtitle: servers[port].error ? "Le serveur renvoie une erreur" : "localhost:" + port,
-        group: String(port)
-    }));
+    const items = ports.filter(port => servers[port]).map(port => {
+        const server = servers[port], mark = server.stopped ? "Arrêté : " : server.error ? "⚠ " : "";
+        return {
+            id: String(port),
+            // « /. » mène à « / ». Avec « / », LiveItemPage.shows répond toujours non et Cra ne retire jamais la ligne.
+            url: "http://localhost:" + port + "/.",
+            title: mark + (server.title || "Serveur local") + " · " + port,
+            subtitle: server.stopped ? "Ne répond plus" : server.error ? "Le serveur renvoie une erreur" : "localhost:" + port,
+            group: String(port)
+        };
+    });
     return {items, actions: [], preservedGroups: [], state: {serveurs: JSON.stringify(servers)}};
 }
 
