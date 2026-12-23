@@ -1,0 +1,4 @@
+[
+  {"nom": "Mon site", "url": "https://www.example.com/", "groupe": "Sites"},
+  {"nom": "Tableau de bord", "url": "https://dashboard.example.com/", "groupe": "Serveurs"}
+]

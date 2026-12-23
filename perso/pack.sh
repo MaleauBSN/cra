@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 NAME="${1:-}"
-[ -n "$NAME" ] && [ -f "$NAME/plugin/manifest.json" ] || { echo "Usage : perso/pack.sh <moodle|localhost> [--install]" >&2; exit 64; }
+[ -n "$NAME" ] && [ -f "$NAME/plugin/main.js" ] || { echo "Usage : perso/pack.sh <moodle|localhost|services> [--install]" >&2; exit 64; }
 HOST_SOURCE=../Sources/CraPluginHost/main.swift
 HOST=build/CraPluginHost
 mkdir -p build
@@ -13,14 +13,20 @@ if [ ! -x "$HOST" ] || [ "$HOST_SOURCE" -nt "$HOST" ]; then
   swiftc -swift-version 5 "$HOST_SOURCE" -framework JavaScriptCore -o "$HOST"
 fi
 node "$NAME/tests/run.mjs" "$HOST"
+# Un plugin avec generer.mjs est fabriqué à partir de données locales, absentes du dépôt.
+PLUGIN="$NAME/plugin"
+if [ -f "$NAME/generer.mjs" ]; then
+  PLUGIN="build/$NAME"
+  node "$NAME/generer.mjs" "$PLUGIN"
+fi
 ZIP="$PWD/build/$NAME-cra.zip"
 rm -f "$ZIP"
-(cd "$NAME/plugin" && zip -qX "$ZIP" manifest.json main.js icon.svg)
+(cd "$PLUGIN" && zip -qX "$ZIP" manifest.json main.js icon.svg)
 echo "ZIP : $ZIP"
 if [ "${2:-}" = "--install" ]; then
-  ID="$(plutil -extract id raw "$NAME/plugin/manifest.json")"
+  ID="$(plutil -extract id raw "$PLUGIN/manifest.json")"
   INSTALLED="$HOME/Library/Application Support/Cra/LiveFolderPlugins/$ID"
   [ -d "$INSTALLED" ] || { echo "Plugin absent de Cra : ajoute d'abord le ZIP dans Settings > Plugins." >&2; exit 1; }
-  cp "$NAME/plugin/manifest.json" "$NAME/plugin/main.js" "$NAME/plugin/icon.svg" "$INSTALLED/"
+  cp "$PLUGIN/manifest.json" "$PLUGIN/main.js" "$PLUGIN/icon.svg" "$INSTALLED/"
   echo "Copie installée mise à jour."
 fi
