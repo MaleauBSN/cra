@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 NAME="${1:-}"
-[ -n "$NAME" ] && [ -f "$NAME/plugin/main.js" ] || { echo "Usage : perso/pack.sh <moodle|localhost|services> [--install]" >&2; exit 64; }
+[ -n "$NAME" ] && [ -f "$NAME/plugin/main.js" ] || { echo "Usage : perso/pack.sh <moodle|localhost|services|aujourdhui> [--install]" >&2; exit 64; }
 HOST_SOURCE=../Sources/CraPluginHost/main.swift
 HOST=build/CraPluginHost
 mkdir -p build

@@ -1,0 +1,14 @@
+{
+  "id": "aujourdhui.agenda",
+  "name": "Aujourd’hui",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "entry": "main.js",
+  "sessionSetting": "agenda",
+  "command": {
+    "title": "Nouveau dossier Aujourd’hui",
+    "description": "Ajoute un dossier avec tes cours et rendez-vous du jour, et tes devoirs Moodle à rendre.",
+    "triggers": ["live folder", "aujourd'hui", "aujourd’hui", "agenda", "horaire", "cours", "devoirs"]
+  },
+  "sessionOrigins": ["https://moodle.uqac.ca"]
+}
