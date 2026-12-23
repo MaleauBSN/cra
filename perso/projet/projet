@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Ouvre un projet : éditeur, serveur local, puis ses pages dans Cra quand le serveur répond.
+
+  projet            liste les projets
+  projet <nom>      lance le projet ; Ctrl+C arrête son serveur
+
+Les projets sont décrits dans ~/.config/projet/projets.json (modèle : projets.example.json)."""
+import json, os, signal, subprocess, sys, time, urllib.error, urllib.request
+
+CONFIG = os.environ.get("PROJET_CONFIG", os.path.expanduser("~/.config/projet/projets.json"))
+OPEN = os.environ.get("PROJET_OPEN", "open")  # remplacé par les tests
+DELAI = float(os.environ.get("PROJET_DELAI", "120"))
+
+
+def arret(message):
+    sys.exit("projet : " + message)
+
+
+def lire():
+    try:
+        with open(CONFIG, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        arret(f"{CONFIG} n'existe pas. Copie projets.example.json à cet endroit.")
+    except json.JSONDecodeError as e:
+        arret(f"{CONFIG} contient une erreur, ligne {e.lineno} : {e.msg}")
+
+
+def sortie(*commande):
+    return subprocess.run(commande, capture_output=True, text=True).stdout
+
+
+def occupant(port):
+    """(pid, dossier de travail) du programme qui écoute sur ce port, ou None."""
+    pids = sortie("lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t").split()
+    if not pids:
+        return None
+    lignes = sortie("lsof", "-a", "-p", pids[0], "-d", "cwd", "-Fn").splitlines()
+    return pids[0], next((l[1:] for l in lignes if l.startswith("n")), "")
+
+
+def dans(dossier, parent):
+    dossier, parent = os.path.realpath(dossier), os.path.realpath(parent)
+    return dossier == parent or dossier.startswith(parent + os.sep)
+
+
+def repond(url):
+    try:
+        urllib.request.urlopen(url, timeout=5).close()
+        return True
+    except urllib.error.HTTPError:
+        return True  # une page d'erreur prouve que le serveur tourne
+    except OSError:
+        return False
+
+
+def ouvrir_pages(projet, local):
+    # La page locale en dernier : c'est elle qui reste devant.
+    pages = projet.get("pages", []) + ([local] if local else [])
+    if pages:
+        subprocess.run([OPEN, "-a", "Cra", *pages])
+
+
+def lancer(nom, projet):
+    dossier = os.path.expanduser(projet["dossier"])
+    if not os.path.isdir(dossier):
+        arret(f"le dossier {dossier} n'existe pas.")
+    serveur = projet.get("serveur")
+    local = actif = None
+    if serveur:
+        travail = os.path.join(dossier, serveur.get("dossier", ""))
+        port = serveur["port"]
+        local = f"http://localhost:{port}/"
+        actif = occupant(port)
+        if actif and not dans(actif[1], dossier):
+            arret(f"le port {port} est déjà pris par un autre programme (numéro {actif[0]}, dossier {actif[1] or 'inconnu'}).")
+        besoin = serveur.get("besoin")
+        if not actif and besoin and not os.path.exists(os.path.join(travail, os.path.expanduser(besoin["chemin"]))):
+            arret(f"{nom} n'est pas encore installé sur ce Mac. Lance une fois :\n\n  {besoin['commande']}\n")
+    if projet.get("editeur"):
+        subprocess.run([OPEN, "-a", projet["editeur"], dossier])
+    if not serveur:
+        return ouvrir_pages(projet, None)
+    if actif:
+        print(f"Le serveur de {nom} tourne déjà sur {local}")
+        return ouvrir_pages(projet, local)
+
+    print(f"Démarrage de {nom} sur {local} (Ctrl+C pour arrêter)", flush=True)
+    variables = {**os.environ, **serveur.get("variables", {})}
+    processus = subprocess.Popen(serveur["commande"], shell=True, cwd=travail, env=variables)
+    # Fermer l'onglet du Terminal ou arrêter la commande arrête aussi le serveur.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(129))
+    try:
+        limite = time.monotonic() + DELAI
+        while processus.poll() is None and time.monotonic() < limite:
+            if repond(local):
+                ouvrir_pages(projet, local)
+                break
+            time.sleep(0.3)
+        else:
+            if processus.poll() is None:
+                print(f"projet : pas de réponse après {DELAI:.0f} s, les pages ne sont pas ouvertes.", flush=True)
+        code = processus.wait()
+        if code:
+            arret(f"le serveur s'est arrêté avec une erreur (code {code}).")
+    except KeyboardInterrupt:
+        pass  # le Terminal a déjà transmis Ctrl+C au serveur
+    finally:
+        terminer(processus)
+
+
+def terminer(processus):
+    """Attend la fin du serveur, puis l'arrête avec ses propres sous-programmes."""
+    try:
+        processus.wait(timeout=5 if processus.poll() is None and sys.exc_info()[0] is None else 0.1)
+    except subprocess.TimeoutExpired:
+        for pid in [*descendants(processus.pid), processus.pid]:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        try:
+            processus.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            processus.kill()
+
+
+def descendants(pid):
+    enfants = [int(p) for p in sortie("pgrep", "-P", str(pid)).split()]
+    return [d for e in enfants for d in [*descendants(e), e]]
+
+
+def main():
+    projets = lire()
+    if len(sys.argv) == 1:
+        for nom, p in projets.items():
+            port = p.get("serveur", {}).get("port")
+            print(f"  projet {nom:<12} {p.get('titre', '')}" + (f" (port {port})" if port else ""))
+        return
+    nom = sys.argv[1]
+    if nom in ("-h", "--help"):
+        return print(__doc__)
+    if nom not in projets:
+        arret(f"« {nom} » est inconnu. Projets : {', '.join(projets)}")
+    lancer(nom, projets[nom])
+
+
+if __name__ == "__main__":
+    main()

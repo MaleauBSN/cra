@@ -1,0 +1,15 @@
+{
+  "monsite": {
+    "titre": "Mon site",
+    "dossier": "~/Dev/monsite",
+    "editeur": "Visual Studio Code",
+    "serveur": {
+      "dossier": "web",
+      "commande": "npm run dev",
+      "port": 3000,
+      "variables": {"DEBUG": "1"},
+      "besoin": {"chemin": "node_modules", "commande": "cd ~/Dev/monsite/web && npm install"}
+    },
+    "pages": ["https://github.com/moi/monsite", "https://www.example.com/"]
+  }
+}
