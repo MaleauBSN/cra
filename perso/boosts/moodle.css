@@ -23,9 +23,22 @@ body.path-course-view.limitedwidth #page-content, body.path-course-view.limitedw
 .course-content .modtype_assign .activity-dates > div:last-child { color: #b03a06 !important; font-weight: 600 !important; }
 .course-content .modtype_label .activity-altcontent:has(h4) { border-left: 4px solid #1864ab !important; padding-left: 12px !important; }
 
+/* Cours affichés en tuiles : tuiles basses, petite icône à gauche du titre. Leur largeur ne change pas : Moodle s'en sert pour ouvrir les semaines. */
+.format-tiles .course-content ul.tiles .tile:not(.spacer, .phototile) { height: 104px !important; }
+.format-tiles ul.tiles .tile:not(.phototile) .tile-content { display: flex !important; align-items: center !important; gap: 10px !important; height: 100% !important; }
+.format-tiles ul.tiles .tile:not(.phototile) .tile-top { flex: none !important; width: 28px !important; height: 28px !important; }
+.format-tiles ul.tiles .tile:not(.phototile) :is(.tileiconcontainer, .tile-icon .icon) { width: 28px !important; height: 28px !important; font-size: 24px !important; margin: 0 !important; }
+.format-tiles ul.tiles .tile:not(.phototile) .tile-text { flex: 1 !important; min-width: 0 !important; height: auto !important; padding: 0 !important; line-height: normal !important; }
+.format-tiles ul.tiles .tile:not(.phototile) .tile-textinner { display: block !important; position: static !important; transform: none !important; }
+.format-tiles ul.tiles .tile:not(.phototile) .tile-textinner h3 { font-size: 14px !important; line-height: 1.3 !important; margin: 0 !important; }
+.format-tiles ul.tiles .tile:has(> .tile-link[aria-label*="examen" i]) { border-top-color: #1864ab !important; background: #dbeafe !important; }
+.format-tiles ul.tiles .tile:has(> .tile-link[aria-label*="remise" i]) { border-top-color: #d9480f !important; background: #fff4e6 !important; }
+
 /* Mode sombre, quand le Mac est en sombre. Pour l'enlever : supprime tout ce bloc. */
 @media screen and (prefers-color-scheme: dark) {
   html { background: #fff !important; filter: invert(.9) hue-rotate(180deg) !important; }
   /* Déjà sombres, ou des images : gardés tels quels */
-  #main-header, .lambda-nav, img:not(.activityicon, #main-header img), video, iframe, canvas { filter: invert(1) hue-rotate(180deg) !important; }
+  #main-header, .lambda-nav, #page-footer .footer-bottom, img:not(.activityicon, #main-header img), video, iframe, object, embed, canvas { filter: invert(1) hue-rotate(180deg) !important; }
+  /* Voiles derrière les fenêtres : sans ça, ils deviendraient blancs */
+  #format_tiles_overlay, .modal-backdrop { background-color: rgba(255, 255, 255, .5) !important; }
 }
