@@ -16,7 +16,7 @@ const presentation = {
     setup: {
         key: "agenda",
         title: "Ajouter le dossier Aujourd’hui",
-        message: "Colle l’adresse secrète au format iCal de ton agenda : Google Agenda > Paramètres > ton agenda > Intégrer l’agenda. Elle permet de lire tout ton agenda : ne la partage pas.",
+        message: "Colle l’adresse secrète au format iCal de ton agenda : Google Agenda > Paramètres > ton agenda > Intégrer l’agenda. Elle contient « private », pas « public », et permet de lire tout ton agenda : ne la partage pas.",
         placeholder: "https://calendar.google.com/calendar/ical/…/basic.ics",
         defaultValue: "",
         invalidTitle: "Adresse invalide",
@@ -327,11 +327,14 @@ function refresh(input) {
 return {
     describe() { return presentation; },
     refresh,
-    signIn() {
+    signIn(input) {
+        // L'adresse publique ne répond que si l'agenda est ouvert à tous.
+        const shared = /\/public\/[^/]*$/.test(input.settings?.agenda ?? "");
         return {
             title: "Ouvrir Google Agenda", url: "https://calendar.google.com/calendar/u/0/r", warning: "Vérifie l’adresse de ton agenda.",
             emptyText: "Rien de prévu, rien à rendre",
-            failureText: "L’agenda ne répond pas comme prévu ; clique ici pour l’ouvrir.", failureURL: "https://calendar.google.com/calendar/u/0/r",
+            failureText: shared ? "C’est l’adresse publique : supprime ce dossier et recrée-le avec l’adresse secrète."
+                : "L’agenda ne répond pas comme prévu ; clique ici pour l’ouvrir.", failureURL: "https://calendar.google.com/calendar/u/0/r",
             instanceLabel: "Google Agenda", detailLabel: "Google Agenda"
         };
     },

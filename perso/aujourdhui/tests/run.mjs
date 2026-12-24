@@ -108,6 +108,11 @@ const tests = {
             await assert.rejects(call("refresh", input(), "2026-11-17T15:00:00Z", site({google})), e => e.message.includes(code));
         }
     },
+    "adresse publique collée à la place de la secrète : le dossier le dit": async () => {
+        const text = async agenda => (await call("signIn", {settings: {agenda}}, "2026-11-17T15:00:00Z", site())).value.failureText;
+        assert.match(await text("https://calendar.google.com/calendar/ical/a%40example.com/public/basic.ics"), /adresse publique/);
+        assert.doesNotMatch(await text(ICS), /adresse publique/);
+    },
     "filtres : une source décochée n'est pas lue": async () => {
         assert.deepEqual((await call("refresh", input({filters: ["devoirs"]}), "2026-11-17T15:00:00Z", site())).asked, [UPCOMING]);
         assert.deepEqual((await call("refresh", input({filters: ["agenda"]}), "2026-11-17T15:00:00Z", site())).asked, [ICS]);
