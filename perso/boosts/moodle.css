@@ -1,0 +1,31 @@
+/* Moodle UQAC : page de cours plus claire */
+
+/* Bandeau du haut et grande image du cours : beaucoup moins hauts */
+#header-logo .logo img { max-height: 44px !important; width: auto !important; }
+#main-header, #header-logo { padding-top: 4px !important; padding-bottom: 4px !important; min-height: 0 !important; }
+#page-header .courseheaderimage { background-image: none !important; min-height: 0 !important; height: auto !important; margin: 8px 0 !important; padding: 8px 0 !important; }
+#page-header .courseheaderimage * { position: static !important; }
+#page-header .page-header-headings h1 { font-size: 1.5rem !important; }
+
+/* Blocs vides du bas */
+#page-footer .footer-blocks { display: none !important; }
+
+/* Le cours prend plus de largeur */
+body.path-course-view.limitedwidth #page-content, body.path-course-view.limitedwidth #region-main-box { max-width: 1200px !important; margin-inline: auto !important; }
+
+/* Semaines plus compactes */
+.course-content .section-item { padding: 8px 14px !important; }
+.course-content li.course-section { margin-bottom: 6px !important; }
+.course-content [data-for="sectioninfo"]:not(:has(.section_availability > *)) { display: none !important; }
+
+/* Remises et examens bien visibles */
+.course-content .modtype_assign .activity-item { border-left: 4px solid #d9480f !important; background: #fff4e6 !important; }
+.course-content .modtype_assign .activity-dates > div:last-child { color: #b03a06 !important; font-weight: 600 !important; }
+.course-content .modtype_label .activity-altcontent:has(h4) { border-left: 4px solid #1864ab !important; padding-left: 12px !important; }
+
+/* Mode sombre, quand le Mac est en sombre. Pour l'enlever : supprime tout ce bloc. */
+@media screen and (prefers-color-scheme: dark) {
+  html { background: #fff !important; filter: invert(.9) hue-rotate(180deg) !important; }
+  /* Déjà sombres, ou des images : gardés tels quels */
+  #main-header, .lambda-nav, img:not(.activityicon, #main-header img), video, iframe, canvas { filter: invert(1) hue-rotate(180deg) !important; }
+}
