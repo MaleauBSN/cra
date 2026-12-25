@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accueil</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<div class="sky"></div>
+<svg class="stars" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMin slice" aria-hidden="true"></svg>
+<div class="sun"></div>
+<svg id="back" viewBox="0 0 1600 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+<time class="clock"></time>
+<svg id="front" viewBox="0 0 1600 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+<p class="day"><strong></strong><span></span></p>
+<div class="dock">
+  <div class="aller">
+    <form class="chercher"><input type="text" aria-label="Rechercher ou aller à une adresse" placeholder="Rechercher ou aller à une adresse" autofocus autocomplete="off" spellcheck="false"></form>
+    <nav aria-label="Mes sites"></nav>
+  </div>
+  <section class="agenda" aria-live="polite"></section>
+</div>
+<!-- Visible seulement hors de Cra, pour essayer la page -->
+<label class="essai" hidden>Essayer une heure <input type="range" min="0" max="1439" step="5"></label>
+
+<script src="calendrier.js"></script>
+<script src="page.js"></script>
+<script src="agenda.js"></script>
+</body>
+</html>
