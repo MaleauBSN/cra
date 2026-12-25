@@ -3,16 +3,21 @@
 # perfcpu : session trop courte pour le seuil habituel du mesureur de Cra (0,1 %).
 budget rss=1200 stalls50=40 perfcpu=0.3
 pace 0.5
-extension perso/loupe/extension
+extension LOUPE
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
 cra://open?url=${PAGE}?n=loupe
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 cra://debug?windowSize=1280x800
+cra://open?url=http://127.0.0.1:8141/a
 wait 2
 cra://debug?key=L,37,393216
 expect-log extension command bikdadhh: opens its popup
 wait 3
 expect-log extension popup shown
+# rapport.js clique sur « Ce site » à l'ouverture.
+wait 2
+cra://debug?isolatedJS=document.title
+expect-log site:127\.0\.0\.1:8141.*Content-Security-Policy_Faible.*un_autre_site_Absent.*X-Content-Type-Options_Bien.*Essai/1\.2.*Cookies_lisibles_par_la_page_\(1\)_.*visible_.*contact.*\(1\)_.*localhost
 cra://debug?key=%1B,53,0&target=popup
 wait 1
 cra://open?url=chrome-extension://bikdadhhbcjakokpianniibccbakpjnb/popup.html

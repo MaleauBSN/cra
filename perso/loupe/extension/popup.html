@@ -6,12 +6,17 @@
 <link rel="stylesheet" href="popup.css">
 </head>
 <body>
+<nav aria-label="Parties de Loupe"><button type="button" data-partie="outils" aria-current="true">Outils</button><button type="button" data-partie="site">Ce site</button></nav>
+<div id="outils">
 <label for="texte">Colle un texte à décoder</label>
 <textarea id="texte" rows="3" spellcheck="false" autocomplete="off" autofocus placeholder="JWT, Base64, URL, adresse IP, date Unix…"></textarea>
 <div class="exemples"><span>Essayer</span><button type="button">192.168.1.70/26</button><button type="button">1766664000</button><button type="button">Qm9uam91ciAh</button></div>
 <main></main>
+</div>
+<div id="site" hidden></div>
 <p class="etat" role="status">Tout est calculé ici. Rien n’est envoyé ni gardé.</p>
 <script src="outils.js"></script>
+<script src="site.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>

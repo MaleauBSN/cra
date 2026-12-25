@@ -5,6 +5,8 @@ import vm from "node:vm";
 import assert from "node:assert/strict";
 process.env.TZ = "Europe/Paris";
 const outils = vm.runInThisContext(readFileSync(new URL("../extension/outils.js", import.meta.url), "utf8") + ";outils");
+const site = vm.runInThisContext(readFileSync(new URL("../extension/site.js", import.meta.url), "utf8") + ";site");
+const seen = (headers, url = "https://exemple.com/", policy = null) => Object.fromEntries(site.headers({url, policy, answer: {headers}}).map(r => [r.name, r.state]));
 const b64u = x => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).toString("base64url");
 const titles = s => outils.recognise(s).map(f => f.title), rows = s => Object.fromEntries(outils.recognise(s).flatMap(f => f.rows));
 const tests = {
@@ -45,6 +47,28 @@ const tests = {
     "empreintes identiques à celles d'OpenSSL": async () => {
         for (const s of ["", "a", "é", "x".repeat(55), "x".repeat(56), "x".repeat(64), "x".repeat(5000)]) for (const [name, value] of await outils.hashes(s)) assert.equal(value, createHash(name.replace("-", "").toLowerCase()).update(s).digest("hex"), name + " " + s.length);
     },
+    "en-têtes : site nu, site protégé, site local": () => {
+        assert.deepEqual(seen({}), {"Strict-Transport-Security": "absent", "Content-Security-Policy": "absent", "Affichage dans un autre site": "absent", "X-Content-Type-Options": "absent", "Referrer-Policy": "ok"});
+        assert.deepEqual(new Set(Object.values(seen({"strict-transport-security": "max-age=31536000; includeSubDomains", "content-security-policy": "default-src 'self'; frame-ancestors 'none'", "x-content-type-options": "nosniff", server: "cloudflare"}))), new Set(["ok"]));
+        assert.equal("Strict-Transport-Security" in seen({}, "http://localhost:3000/"), false); assert.equal(site.headers({url: "https://a.fr/", answer: null}), null);
+        assert.deepEqual([seen({"strict-transport-security": "max-age=0"}), seen({"strict-transport-security": "max-age=3600"})].map(r => r["Strict-Transport-Security"]), ["absent", "faible"]);
+        assert.equal(seen({server: "Apache/2.4.1"})["Version affichée"], "faible"); assert.equal(seen({"referrer-policy": "no-referrer, unsafe-url"})["Referrer-Policy"], "faible");
+    },
+    "CSP : ce qui laisse vraiment passer des scripts": () => {
+        const csp = v => seen({"content-security-policy": v})["Content-Security-Policy"];
+        for (const v of ["script-src 'self'", "script-src 'nonce-a' 'unsafe-inline'", "script-src 'nonce-a' 'strict-dynamic' https: 'unsafe-inline'", "img-src *, script-src 'self'", "default-src 'none'"]) assert.equal(csp(v), "ok", v);
+        for (const v of ["script-src 'self' 'unsafe-inline'", "script-src *", "script-src https:", "upgrade-insecure-requests", "script-src * ; script-src 'self'"]) assert.equal(csp(v), "faible", v);
+        assert.equal(seen({}, undefined, "script-src 'self'; frame-ancestors 'none'")["Content-Security-Policy"], "ok");
+        assert.equal(seen({}, undefined, "frame-ancestors 'none'")["Affichage dans un autre site"], "absent");
+        assert.equal(seen({"content-security-policy": "frame-ancestors *", "x-frame-options": "DENY"})["Affichage dans un autre site"], "faible");
+    },
+    "cookies : une session lisible est signalée, un jeton CSRF non": () => assert.deepEqual(site.cookies([{name: "theme", secure: true}, {name: "csrftoken", secure: true}, {name: "PHPSESSID", secure: true}, {name: "x", secure: false}], true).map(c => c.name + c.state), ["PHPSESSIDfaible", "xfaible", "csrftokenok", "themeok"]),
+    "autres domaines regroupés, sans le sien": () => {
+        assert.deepEqual(["a.b.exemple.com", "www.site.co.uk", "x.gouv.qc.ca", "m.impots.gouv.fr", "127.0.0.1:80", "localhost", "t.co", "www.t.co"].map(site.domain), ["exemple.com", "site.co.uk", "gouv.qc.ca", "impots.gouv.fr", "127.0.0.1", "localhost", "t.co", "t.co"]);
+        assert.deepEqual(site.others(["https://cdn.exemple.com", "https://inconnu.net", "http://www.google-analytics.com", "https://ssl.google-analytics.com"], "https://www.exemple.com/").map(o => [o.name, o.state]), [["google-analytics.com", "faible"], ["inconnu.net", "ok"]]);
+    },
+    "la lecture de la page peut être transmise à Chrome": () => assert.equal(typeof vm.runInThisContext("(" + site.collect.toString() + ")"), "function"),
+    "connexion : en clair, avec mot de passe, locale": () => { assert.match(site.connection({url: "http://exemple.com/", password: true}).text, /mot de passe/); assert.equal(site.connection({url: "http://localhost.exemple.com/"}).state, "absent"); assert.equal(site.connection({url: "http://127.0.0.1:80/"}).state, "ok"); },
     "encoder ne plante pas sur un caractère coupé": () => assert.ok(outils.encode("\ud800").rows[1][1])
 };
 let failed = 0;
