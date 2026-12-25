@@ -1,6 +1,7 @@
 # Remember dans Cra : ⌃⇧N ouvre la fenêtre, une frappe crée la note, elle suit l'adresse et revient avec la page.
 # Usage : perso/remember/essai.sh (données jetables)
-budget rss=1200 stalls50=40
+# perfcpu : après la relance, la session est trop courte pour le seuil habituel du mesureur de Cra (0,1 %).
+budget rss=1200 stalls50=40 perfcpu=0.3
 pace 0.5
 extension perso/remember/extension
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
@@ -38,3 +39,21 @@ cra://debug?isolatedJS='recharge:'+(document.querySelector('remember-note')!==nu
 expect-log recharge:true
 cra://debug?cdp=Page.captureScreenshot&params={"format":"jpeg","quality":70}
 wait 1
+# Une note de la version 1.0 reçoit une étiquette et un rappel arrivé hier : la carte et la pastille le disent.
+cra://open?url=chrome-extension://pagikcjnepomddgmpblohklopigmapke/popup.html
+wait 2
+cra://debug?pageJS=(async()=>{const all=await chrome.storage.local.get(null);const [k]=Object.keys(all);await chrome.storage.local.set({[k]:{text:all[k].text,title:all[k].title,url:all[k].url,at:all[k].at,tag:'Stage',due:notes.day(new Date(),-1)}});setTimeout(async()=>{document.title='pastille='+await chrome.action.getBadgeText({})+' notes='+Object.keys(all).length},700)})()
+wait 2
+cra://debug?isolatedJS=document.title+'|'+document.querySelector('details').open+'|'+document.querySelector('summary').textContent
+expect-log pastille=1 notes=1.*Toutes mes notes \(1
+cra://open?url=${PAGE}?n=offre
+wait 2
+cra://debug?cdp=DOM.getDocument&params={"depth":-1,"pierce":true}
+expect-log "nodeValue":"Stage, Rappel : depuis hier"
+# Après un redémarrage, la pastille et la note sont toujours là.
+relaunch
+wait 2
+cra://open?url=chrome-extension://pagikcjnepomddgmpblohklopigmapke/popup.html
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"awaitPromise":true,"expression":"chrome.action.getBadgeText({}).then(async b=>'apres='+b+' notes='+notes.list(await chrome.storage.local.get(null)).map(n=>n.tag+n.text))"}
+expect-log apres=1 notes=Stagez

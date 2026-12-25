@@ -8,7 +8,17 @@
 <body>
 <section class="note" hidden>
   <h1></h1>
-  <textarea rows="6" aria-label="Ma note" placeholder="Candidature envoyée le 18, relancer en janvier…" autofocus></textarea>
+  <textarea rows="4" aria-label="Ma note" placeholder="Candidature envoyée le 18, relancer en janvier…" autofocus></textarea>
+  <div class="champs">
+    <label for="tag">Étiquette</label>
+    <select id="tag"><option value="">Aucune</option></select>
+    <label for="due">Rappel</label>
+    <div class="date">
+      <input type="date" id="due">
+      <button type="button" data-plus="1">Demain</button>
+      <button type="button" data-plus="7" title="Dans 7 jours">+ 7 jours</button>
+    </div>
+  </div>
   <fieldset>
     <legend>Afficher la note sur</legend>
     <label><input type="radio" name="scope" value="page">Cette page</label>
@@ -19,6 +29,7 @@
 <p class="ailleurs" hidden>Ouvre une page web pour y attacher une note.</p>
 <details hidden>
   <summary></summary>
+  <select class="filtre" aria-label="Filtrer par étiquette"></select>
   <ul></ul>
   <button type="button" class="copier">Copier toutes mes notes</button>
 </details>
