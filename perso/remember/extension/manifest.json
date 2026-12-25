@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Remember",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Une note attachée à une page ou à un site, qui réapparaît quand tu y retournes. Tout reste sur ce Mac.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwL4yJNpZ3UxY0UJgNs0dzx8M1o6LIi60nxyi0e4o5TVcq1ghwmw7GPZ/HquMdKlQyVZ6jp7jWK9hCyoGY8ZSamCJEDU1oP3yOiIiYdlU/+jWSv0FBtbm7Y+v3BCsPZq51DZgAYJRxqfXHTh7/YLJEHcQyYzqwkLHm62PRL/8zi6skTai9OdoCQEnGy6F1cAkHnSDaH3O2yhmvouBavbB1Tj7p/2yeH2cf44FCwMBsXNxb3hZD6/sWBDrPPVeJEPqfrBVdcYWUU2iIH/yrTX6OrmVKFiG6OgqlZAuUX2YBmpbR5vBdiNu9IpLzrHvIORNiWLVedJcULOhl2995WtJBQIDAQAB",
   "permissions": ["storage", "tabs"],
-  "action": {"default_popup": "popup.html", "default_title": "Remember"},
+  "icons": {"16": "logo16.png", "32": "logo32.png", "48": "logo48.png", "128": "logo128.png"},
+  "action": {"default_icon": {"16": "logo16.png", "32": "logo32.png", "48": "logo48.png", "128": "logo128.png"}, "default_popup": "popup.html", "default_title": "Remember"},
   "content_scripts": [{"matches": ["http://*/*", "https://*/*"], "js": ["notes.js", "carte.js"], "run_at": "document_idle"}],
   "commands": {"_execute_action": {"suggested_key": {"default": "Ctrl+Shift+N", "mac": "MacCtrl+Shift+N"}}}
 }
