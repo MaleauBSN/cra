@@ -1,5 +1,5 @@
 // La fenêtre : un champ, et ce que le texte peut être. Rien n'est gardé.
-const $ = s => document.querySelector(s), field = $("#texte"), status = $(".etat"), rest = {outils: status.textContent, site: "Lu sur la page, au moment où tu cliques. Rien n’est gardé."};
+const $ = s => document.querySelector(s), field = $("#texte"), status = $(".etat"), rest = {outils: status.textContent, site: "Lu sur la page, au moment où tu cliques. Rien n’est gardé.", lien: "Le lien n’est ni ouvert ni envoyé."};
 function element(tag, props = {}, ...children) { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; }
 
 let quiet, part = "outils";
@@ -48,9 +48,35 @@ async function showSite() {
     block(`Autres domaines contactés (${others.length})`, others.length ? "Ils reçoivent au moins ton adresse IP. Certains peuvent appartenir au même propriétaire." : "Aucun depuis l’ouverture de la page.", others.map(o => o.state === "ok" ? {...o, state: ""} : o)));
   box.scrollTop = 0;
 }
-for (const button of document.querySelectorAll("nav button")) button.onclick = () => {
-  part = button.dataset.partie;
-  for (const b of document.querySelectorAll("nav button")) b === button ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current");
-  $("#outils").hidden = part !== "outils"; $("#site").hidden = part !== "site"; status.textContent = rest[part];
-  if (part === "site") showSite(); else field.focus();
-};
+const verdicts = {alerte: "Méfie-toi de ce lien.", attention: "À vérifier avant d’ouvrir.", info: "Aucun signe d’imitation trouvé. Ça ne prouve pas que le site est sûr."};
+function showLink() {
+  const box = $(".resultat"), found = lien.analyse($("#adresse").value);
+  if (!found) return box.replaceChildren();
+  const hints = element("ul", {}, ...found.hints.map(h => element("li", {className: h.level, textContent: h.text})));
+  if (found.error) return box.replaceChildren(element("p", {className: "verdict attention", textContent: found.error}), hints);
+  box.replaceChildren(element("p", {className: "adresse"}, found.before, element("strong", {textContent: found.domain}), found.after),
+    element("p", {className: "verdict " + found.level, textContent: verdicts[found.level]}), hints,
+    ...found.inside.map(address => element("section", {}, element("h2", {textContent: "Autre adresse à l’intérieur"}), element("p", {textContent: "Ce lien peut te renvoyer vers elle."}),
+      element("dl", {}, element("dt", {textContent: "Adresse"}), element("dd", {}, element("button", {type: "button", textContent: address, title: "Examiner cette adresse", onclick: () => { $("#adresse").value = address; showLink(); }}))))),
+    ...(found.clean ? [element("section", {}, element("h2", {textContent: "Sans le suivi publicitaire"}), values([["Adresse", found.clean]]))] : []),
+    element("details", {}, element("summary", {textContent: "Suivre les redirections"}), element("p", {textContent: "Loupe ne contacte pas le site. Cette commande le fait depuis le Terminal, sans tes cookies : le site verra ton adresse IP. Clique pour la copier."}), values([["Commande", found.command]])));
+  box.scrollTop = 0;
+}
+$("#adresse").oninput = showLink;
+
+function openPart(name) {
+  part = name;
+  for (const b of document.querySelectorAll("nav button")) b.dataset.partie === part ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current");
+  for (const id of ["outils", "site", "lien"]) $("#" + id).hidden = id !== part;
+  status.textContent = rest[part];
+  if (part === "site") showSite(); else $(part === "lien" ? "#adresse" : "#texte").focus();
+}
+for (const button of document.querySelectorAll("nav button")) button.onclick = () => openPart(button.dataset.partie);
+
+// Un lien choisi au clic droit attend ici ; il ne sert qu'une fois.
+(async () => {
+  const {lien: waiting} = await chrome.storage.session.get("lien");
+  if (!waiting) return;
+  await chrome.storage.session.remove("lien");
+  $("#adresse").value = waiting; openPart("lien"); showLink();
+})();

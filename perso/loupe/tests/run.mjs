@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 process.env.TZ = "Europe/Paris";
 const outils = vm.runInThisContext(readFileSync(new URL("../extension/outils.js", import.meta.url), "utf8") + ";outils");
 const site = vm.runInThisContext(readFileSync(new URL("../extension/site.js", import.meta.url), "utf8") + ";site");
+const lien = vm.runInThisContext(readFileSync(new URL("../extension/lien.js", import.meta.url), "utf8") + ";lien");
 const seen = (headers, url = "https://exemple.com/", policy = null) => Object.fromEntries(site.headers({url, policy, answer: {headers}}).map(r => [r.name, r.state]));
 const b64u = x => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).toString("base64url");
 const titles = s => outils.recognise(s).map(f => f.title), rows = s => Object.fromEntries(outils.recognise(s).flatMap(f => f.rows));
@@ -69,6 +70,30 @@ const tests = {
     },
     "la lecture de la page peut être transmise à Chrome": () => assert.equal(typeof vm.runInThisContext("(" + site.collect.toString() + ")"), "function"),
     "connexion : en clair, avec mot de passe, locale": () => { assert.match(site.connection({url: "http://exemple.com/", password: true}).text, /mot de passe/); assert.equal(site.connection({url: "http://localhost.exemple.com/"}).state, "absent"); assert.equal(site.connection({url: "http://127.0.0.1:80/"}).state, "ok"); },
+    "lien : les imitations courantes sont signalées": () => {
+        for (const s of ["https://paypal.com.exemple.net/login", "https://google.com@evil.net/", "https://rnicrosoft.com", "https://paypa1.com", "https://faceboook.com", "https://githbu.com", "https://\u0430pple.com", "https://xn--pple-43d.com", "https://www.g00gle.com", "https://exemple.com/\u202egpj.exe"]) assert.equal(lien.analyse(s).level, "alerte", s);
+        for (const s of ["https://paypal-secure.com", "https://www.paypal.com-verif.net", "https://paypal.xyz", "https://bit.ly/abc", "http://exemple.com", "https://moi.github.io/paypal", "https://192.168.1.1", "https://exemple.com:8443", "https://exemple.com/a.dmg"]) assert.equal(lien.analyse(s).level, "attention", s);
+    },
+    "lien : pas d'alerte sur des sites ordinaires": () => {
+        for (const s of ["https://www.paypal.com/fr", "https://accounts.google.com/x", "https://mail.google.com", "https://www.amazon.fr/dp/1", "https://gitlab.com", "https://www.lemonde.fr", "https://fr.wikipedia.org/wiki/PayPal", "https://news.ycombinator.com", "https://www.impots.gouv.fr", "https://login.microsoftonline.com", "https://github.com/a/b", "exemple.com", "https://www.bbc.co.uk", "https://apply.com", "https://discord.gg/x", "https://claude.ai"]) assert.equal(lien.analyse(s).level, "info", s);
+    },
+    "lien : le vrai domaine est mis en évidence": () => {
+        const cut = s => { const r = lien.analyse(s); return [r.before, r.domain, r.after]; };
+        assert.deepEqual(cut("https://paypal.com.exemple.net/a?b=1"), ["https://paypal.com.", "exemple.net", "/a?b=1"]);
+        assert.deepEqual(cut("https://moi.github.io/x"), ["https://", "moi.github.io", "/x"]);
+        assert.deepEqual(cut("https://a.b.co.uk:81/"), ["https://a.", "b.co.uk", ":81/"]);
+        assert.deepEqual(cut("https://www.caf\u00e9.fr/"), ["https://www.", "caf\u00e9.fr", "/"]);
+    },
+    "lien : adresse cachée, suivi, formes désamorcées": () => {
+        assert.deepEqual(lien.analyse("https://www.google.com/url?q=https%3A%2F%2Fexemple.net%2Fa&sa=D").inside, ["https://exemple.net/a"]);
+        assert.equal(lien.analyse("https://exemple.com/?id=3&utm_source=x&fbclid=y").clean, "https://exemple.com/?id=3");
+        assert.equal(lien.analyse("https://exemple.com/?id=3").clean, null);
+        assert.equal(lien.analyse("hxxps://exemple[.]com/a").url, "https://exemple.com/a");
+        assert.equal(lien.analyse("<https://exemple.com/>").domain, "exemple.com");
+    },
+    "lien : ni site ni adresse": () => { for (const s of ["bonjour", "deux mots.fr ici", "javascript:void(0)", "mailto:a@b.fr", "http://"]) assert.ok(lien.analyse(s).error, s); assert.equal(lien.analyse("  "), null); },
+    "lien : punycode décodé": () => assert.deepEqual(["xn--caf-dma", "xn--mnchen-3ya", "xn--fiqs8s", "normal", "xn--\u00e9"].map(lien.unicode), ["caf\u00e9", "m\u00fcnchen", "\u4e2d\u56fd", "normal", "xn--\u00e9"]),
+    "lien : une apostrophe ne sort pas du texte de la commande": () => assert.ok(lien.command("https://exemple.com/l'essai").includes("'https://exemple.com/l'\\''essai' |")),
     "encoder ne plante pas sur un caractère coupé": () => assert.ok(outils.encode("\ud800").rows[1][1])
 };
 let failed = 0;

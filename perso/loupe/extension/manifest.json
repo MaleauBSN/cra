@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Loupe",
-  "version": "1.1.0",
-  "description": "Décode ce que tu colles (JWT, Base64, sous-réseaux, empreintes) et explique les protections, cookies et tiers du site ouvert. Rien n’est gardé.",
+  "version": "1.2.0",
+  "description": "Décode ce que tu colles, explique les protections du site ouvert et repère les liens trompeurs. Rien n’est gardé ni envoyé.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxRUrbcUU/4d6dxdAHdVn9c4QPpZmPSCUhF4uoc709MhEx6iwhzCLZnk3vFA1AlgJDzF8iDdT50/68jFahYVY8ol7XZG2M6L8zxLzs9CarDtXu6ohhC3bNO4w3qtPo1rDy6s5uuiMi/AQ3ck9cuqsch8o6YJyhVPEGpZcy7e/WRym/YIQ5cp6nOvaUQOipuTVP7kvOGYfK2zB9BqzpvzU3DFrob3EMY7Rpn72smZMktWnMCuaTkdqyjJvxLyEAv/8yk//pSqM0q1FYSGXDuK+kEq6oOnqsW0KsMtAOEAI4ador3vb/p7UX316HZOzPnzTkI9o/pzEsQtYSXoXoqX+iwIDAQAB",
   "content_security_policy": {
     "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'"
@@ -33,6 +33,11 @@
   },
   "permissions": [
     "activeTab",
-    "scripting"
-  ]
+    "scripting",
+    "contextMenus",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "menu.js"
+  }
 }

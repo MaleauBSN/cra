@@ -10,6 +10,12 @@ expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 cra://debug?windowSize=1280x800
 cra://open?url=http://127.0.0.1:8141/a
 wait 2
+# Le vrai menu du clic droit sur un lien contient la ligne de Loupe.
+cra://debug?menuShown=next
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":235,"button":"right","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":235,"button":"right","clickCount":1}
+expect-log Cra menu shown: .*Examiner ce lien avec Loupe
+wait 1
 cra://debug?key=L,37,393216
 expect-log extension command bikdadhh: opens its popup
 wait 3
@@ -26,3 +32,8 @@ cra://debug?pageJS=(async()=>{field.value='192.168.1.70/26';await show();const r
 wait 2
 cra://debug?isolatedJS=document.title
 expect-log loupe:192\.168\.1\.64/26\|ba7816bf\|connect-src
+# Ce que fait cette ligne : garder le lien en mémoire, puis ouvrir la fenêtre, qui le lit une seule fois.
+cra://debug?pageJS=(async()=>{await chrome.storage.session.set({lien:'https://paypal.com.exemple.net/'});let ouvre='oui';try{await chrome.action.openPopup()}catch(e){ouvre=e.message}await new Promise(r=>setTimeout(r,1500));const vues=chrome.extension.getViews({type:'popup'});document.title='lien:'+ouvre+'|'+(vues[0]?.document.querySelector('.resultat').innerText.replace(/\s+/g,'_')??'aucune')+'|'+JSON.stringify(await chrome.storage.session.get('lien'))})()
+wait 3
+cra://debug?isolatedJS=document.title
+expect-log lien:oui\|.*fie-toi_de_ce_lien.*paypal\.com.*\|\{\}

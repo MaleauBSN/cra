@@ -1,7 +1,7 @@
 # Un site local aux protections volontairement incomplètes, pour l'essai de « Ce site ».
 import http.server, sys
 
-PAGE = b"""<!doctype html><title>Essai</title><h1>Essai</h1><script>document.cookie="visible=1"</script><img src="http://localhost:8141/image">"""
+PAGE = b"""<!doctype html><title>Essai</title><h1>Essai</h1><script>document.cookie="visible=1"</script><img src="http://localhost:8141/image"><a style="position:fixed;inset:200px 0 0;font-size:60px" href="https://paypal.com.exemple.net/">Un lien</a>"""
 
 class Site(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self): self.answer(False)
