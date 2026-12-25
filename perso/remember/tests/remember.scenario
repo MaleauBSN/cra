@@ -1,0 +1,40 @@
+# Remember dans Cra : ⌃⇧N ouvre la fenêtre, une frappe crée la note, elle suit l'adresse et revient avec la page.
+# Usage : perso/remember/essai.sh (données jetables)
+budget rss=1200 stalls50=40
+pace 0.5
+extension perso/remember/extension
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://open?url=${PAGE}?n=offre
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?isolatedJS='avant:'+(document.querySelector('remember-note')===null)
+expect-log avant:true
+cra://debug?key=N,45,393216
+expect-log extension command pagikcjn: opens its popup
+wait 2
+cra://debug?key=z,6,0&target=popup
+wait 1
+cra://debug?key=%1B,53,0&target=popup
+wait 1
+cra://debug?cdp=DOM.getDocument&params={"depth":-1,"pierce":true}
+expect-log Note sur cette page.*"nodeValue":"z"
+# La page ne voit pas le texte : le cadre est fermé.
+cra://debug?isolatedJS='ferme:'+(document.querySelector('remember-note').shadowRoot===null)
+expect-log ferme:true
+# Changement d'adresse sans rechargement : la note s'en va, puis revient.
+cra://debug?pageJS=history.pushState({},'','?n=autre')
+wait 1
+cra://debug?isolatedJS='autre:'+(document.querySelector('remember-note')===null)
+expect-log autre:true
+cra://debug?pageJS=history.back()
+wait 1
+cra://debug?isolatedJS='retour:'+(document.querySelector('remember-note')!==null)
+expect-log retour:true
+# Et après un vrai rechargement.
+cra://debug?pageJS=location.reload()
+wait 2
+cra://debug?isolatedJS='recharge:'+(document.querySelector('remember-note')!==null)
+expect-log recharge:true
+cra://debug?cdp=Page.captureScreenshot&params={"format":"jpeg","quality":70}
+wait 1

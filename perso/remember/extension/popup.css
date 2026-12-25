@@ -1,0 +1,21 @@
+:root { --paper: #fbf0d3; --ink: #26323d; --soft: #5c5a4c; --line: #26323d33; color-scheme: light; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { width: 340px; padding: 16px; background: var(--paper); color: var(--ink); font: 500 14px/1.45 "Avenir Next", Avenir, sans-serif; }
+h1 { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+textarea { display: block; width: 100%; margin: 8px 0 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 16px; resize: none; outline: 0; }
+textarea::placeholder { color: #77735f; }
+fieldset { display: flex; align-items: center; gap: 14px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
+legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+input { accent-color: var(--ink); margin: 0; }
+.etat { min-height: 20px; margin-top: 8px; font-size: 12px; color: var(--soft); }
+details { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ailleurs + details { margin-top: 14px; }
+summary { cursor: pointer; font-weight: 600; }
+ul { list-style: none; max-height: 220px; margin: 8px 0; padding: 0; overflow: auto; }
+li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 7px 0; }
+li a { color: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+li span { grid-column: 1 / -1; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+:is(a, button, summary, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
