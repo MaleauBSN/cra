@@ -1,4 +1,4 @@
-// L'agenda de la page. L'adresse secrète reste dans le stockage de l'extension, sur ce Mac ; elle n'est lue que par Google.
+// Les agendas de la page. Chaque adresse secrète reste dans le stockage de l'extension, sur ce Mac ; elle n'est envoyée qu'à Google.
 const agendaBox = document.querySelector(".agenda"), shown = 4, ahead = 14;
 const midnight = (date, plus = 0) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + plus);
 
@@ -26,8 +26,8 @@ function element(tag, props = {}, ...children) { const e = Object.assign(documen
 const hourOf = ms => { const d = new Date(ms); return d.getHours() + " h" + (d.getMinutes() ? " " + String(d.getMinutes()).padStart(2, "0") : ""); };
 
 function showDay(events, now, note) {
-  const found = dayToShow(events, now), change = element("button", {type: "button", textContent: "Changer d’agenda", onclick: () => askAddress()});
-  if (!found) return agendaBox.replaceChildren(element("h2", {}, "Agenda", change), element("p", {textContent: note ?? "Rien de prévu ces deux prochaines semaines."}));
+  const found = dayToShow(events, now);
+  if (!found) return agendaBox.replaceChildren(element("h2", {textContent: "Agenda"}), element("p", {textContent: note ?? "Rien de prévu ces deux prochaines semaines."}));
   const {n, date, rows} = found, dayURL = "https://calendar.google.com/calendar/u/0/r/day/" + [date.getFullYear(), date.getMonth() + 1, date.getDate()].join("/");
   const name = n === 0 ? "Aujourd’hui" : n === 1 ? "Demain" : date.toLocaleDateString("fr-CA", {weekday: "long", day: "numeric", month: "long"});
   const visible = rows.length > shown ? rows.slice(0, shown - 1) : rows;
@@ -35,14 +35,15 @@ function showDay(events, now, note) {
     element("span", {className: "heure", textContent: e.whole ? "Journée" : e.start <= now ? "En cours" : e.start < +date ? "Suite" : hourOf(e.start)}),
     element("span", {className: "titre", textContent: e.title}), element("span", {className: "lieu", textContent: e.place})))));
   if (rows.length > visible.length) list.append(element("li", {}, element("a", {href: dayURL}, element("span"), element("span", {className: "titre", textContent: `Et ${rows.length - visible.length} autres`}))));
-  agendaBox.replaceChildren(element("h2", {}, name, change), list, ...(note ? [element("p", {textContent: note})] : []));
+  agendaBox.replaceChildren(element("h2", {textContent: name}), list, ...(note ? [element("p", {textContent: note})] : []));
 }
 
 const problems = {
   address: "Colle l’adresse secrète au format iCal : elle commence par https://calendar.google.com et finit par basic.ics.",
   public: "C’est l’adresse publique. Prends l’adresse secrète, juste en dessous dans Google Agenda.",
   refused: "Google refuse cette adresse. Copie-la de nouveau depuis Google Agenda.",
-  network: "Google Agenda est injoignable pour le moment."
+  network: "Google Agenda est injoignable pour le moment.",
+  already: "Cet agenda est déjà là."
 };
 function problemWith(address) {
   if (!/^https:\/\/calendar\.google\.com\/calendar\/ical\/[^\s?#]+\/basic\.ics$/.test(address)) return "address";
@@ -57,39 +58,46 @@ async function read(address) {
   return body;
 }
 
-function askAddress(problem) {
-  const input = element("input", {type: "text", placeholder: "Adresse secrète au format iCal", autocomplete: "off", spellcheck: false});
-  input.setAttribute("aria-label", "Adresse secrète au format iCal");
-  const message = element("p", {textContent: problem ? problems[problem] : "Dans Google Agenda : Paramètres, ton agenda, puis « Intégrer l’agenda ». Elle reste sur ce Mac."});
-  const form = element("form", {}, input, element("button", {type: "submit", textContent: "Afficher mon agenda"}));
-  form.onsubmit = async e => {
-    e.preventDefault();
-    const address = input.value.trim(), wrong = problemWith(address);
-    if (wrong) return void (message.textContent = problems[wrong]);
-    message.textContent = "Lecture de ton agenda…";
-    try {
-      const events = eventsOf(await read(address), new Date());
-      await chrome.storage.local.set({address, events, readAt: Date.now()});
-      showDay(events, new Date());
-    } catch (code) { message.textContent = problems[code] ?? problems.refused; }
-  };
-  agendaBox.replaceChildren(element("h2", {textContent: "Agenda"}), form, message);
-  if (problem === undefined && document.activeElement?.tagName === "BUTTON") input.focus();
+// Le nom vient du fichier ; celui d'un agenda importé peut être une adresse, qui n'a pas à s'afficher.
+function nameOf(body, n) {
+  const name = /^X-WR-CALNAME:(.+)$/m.exec(body)?.[1].trim() ?? "";
+  return name && !/:\/\/|@/.test(name) ? name.slice(0, 40) : "Agenda " + n;
+}
+async function savedAgendas() {
+  const {agendas, address, events = [], readAt = 0} = await chrome.storage.local.get(["agendas", "address", "events", "readAt"]);
+  if (agendas) return agendas;
+  // La version 1.0 n'avait qu'un agenda.
+  const first = address ? [{address, name: "Agenda 1", events, readAt}] : [];
+  if (address) { await chrome.storage.local.set({agendas: first}); await chrome.storage.local.remove(["address", "events", "readAt"]); }
+  return first;
+}
+// Le même événement dans deux agendas ne s'affiche qu'une fois.
+const together = agendas => [...new Map(agendas.flatMap(a => a.events).map(e => [e.start + "|" + e.title, e])).values()];
+
+async function addAgenda(address) {
+  const wrong = problemWith(address);
+  if (wrong) throw wrong;
+  const agendas = await savedAgendas();
+  if (agendas.some(a => a.address === address)) throw "already";
+  const body = await read(address);
+  await chrome.storage.local.set({agendas: [...agendas, {address, name: nameOf(body, agendas.length + 1), events: eventsOf(body, new Date()), readAt: Date.now()}]});
 }
 
 async function refreshAgenda() {
-  const {address, events = [], readAt = 0} = await chrome.storage.local.get(["address", "events", "readAt"]);
-  if (!address) return void (agendaBox.querySelector("button") || agendaBox.replaceChildren(element("h2", {textContent: "Agenda"}), element("p", {}, element("button", {type: "button", textContent: "Afficher mon agenda ici", onclick: () => askAddress()}))));
-  if (agendaBox.querySelector("form")) return;
-  showDay(events, new Date());
-  if (Date.now() - readAt < 10 * 60000) return;
-  try {
-    const fresh = eventsOf(await read(address), new Date());
-    await chrome.storage.local.set({events: fresh, readAt: Date.now()});
-    if (!agendaBox.querySelector("form")) showDay(fresh, new Date());
-  } catch (code) {
-    if (!agendaBox.querySelector("form")) showDay(events, new Date(), code === "network" ? "Hors ligne : dernier agenda connu." : problems.refused);
-  }
+  const agendas = await savedAgendas();
+  if (!agendas.length) return agendaBox.replaceChildren(element("h2", {textContent: "Agenda"}), element("p", {}, element("button", {type: "button", textContent: "Afficher mon agenda ici", onclick: () => openSettings()})));
+  showDay(together(agendas), new Date());
+  if (agendas.every(a => Date.now() - a.readAt < 10 * 60000)) return;
+  const failed = new Set();
+  const fresh = await Promise.all(agendas.map(async (a, i) => {
+    if (Date.now() - a.readAt < 10 * 60000) return a;
+    try { const body = await read(a.address); return {...a, name: nameOf(body, i + 1), events: eventsOf(body, new Date()), readAt: Date.now()}; }
+    catch (code) { failed.add(code); return a; }
+  }));
+  // Un agenda a pu être ajouté ou retiré pendant la lecture.
+  const kept = (await savedAgendas()).map(a => fresh.find(f => f.address === a.address) ?? a);
+  await chrome.storage.local.set({agendas: kept});
+  showDay(together(kept), new Date(), failed.has("network") ? "Hors ligne : dernier agenda connu." : failed.size ? "Google refuse l’adresse d’un agenda. Ouvre Personnaliser pour la remplacer." : undefined);
 }
 
 if (demo) {

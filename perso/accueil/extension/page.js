@@ -62,6 +62,8 @@ function draw() {
   $(".clock").textContent = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
   $(".day strong").textContent = now.toLocaleDateString("fr-CA", {weekday: "long", day: "numeric", month: "long"});
   $(".day span").textContent = minute < rise ? "Le soleil se lève à " + hm(rise) : minute < set ? "Le soleil se couche à " + hm(set) : "Le soleil s’est couché à " + hm(set);
+  const other = dates.otherTime(now, dates.other(Intl.DateTimeFormat().resolvedOptions().timeZone));
+  $(".ailleurs strong").textContent = other.time; $(".ailleurs span").textContent = other.gap;
   if (preview === null) $(".essai input").value = minute;
 }
 $(".essai input").oninput = e => { preview = +e.target.value; draw(); };

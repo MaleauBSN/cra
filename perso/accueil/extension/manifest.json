@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Accueil",
-  "version": "1.0.0",
-  "description": "Page de nouvel onglet : l’heure, le ciel du moment, mes sites et mon agenda.",
+  "version": "1.1.0",
+  "description": "Page de nouvel onglet : l’heure, le ciel du moment, l’heure de l’autre côté de l’Atlantique, mes sites, mes agendas et mes rappels.",
   "chrome_url_overrides": {"newtab": "page.html"},
   "permissions": ["storage"],
   "host_permissions": ["https://calendar.google.com/calendar/ical/*"]

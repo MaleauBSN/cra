@@ -3,6 +3,7 @@
 budget rss=1200 stalls50=40
 pace 0.5
 extension perso/accueil/extension
+extension REMEMBER
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
 cra://open?url=${PAGE}?n=main
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
@@ -15,16 +16,35 @@ cra://debug?isolatedJS='etat:'+document.title+'|'+document.querySelector('.agend
 expect-log etat:Accueil\|Agenda_Afficher_mon_agenda_ici\|essai=false\|INPUT\|focus=true
 cra://debug?pageJS=document.querySelector('.agenda button').click()
 wait 1
-cra://debug?pageJS=document.querySelector('.agenda input').value='https://calendar.google.com/calendar/ical/exemple%40example.com/private-0/basic.ics';document.querySelector('.agenda form').requestSubmit()
+cra://debug?pageJS=document.querySelector('.agendas input').value='https://calendar.google.com/calendar/ical/exemple%40example.com/private-0/basic.ics';document.querySelector('.agendas form').requestSubmit()
 wait 5
-cra://debug?isolatedJS='refus:'+document.querySelector('.agenda p').textContent
-expect-log refus:Google refuse cette adresse
-# Un agenda déjà lu s'affiche, et une touche va droit dans la recherche.
-cra://debug?pageJS=(async()=>{const t=Date.now();await chrome.storage.local.set({address:'https://calendar.google.com/calendar/ical/exemple%40example.com/private-0/basic.ics',readAt:t,events:[{start:t+60000,end:t+3600000,whole:false,title:'Exemple',place:'P1-0001'}]});location.reload()})()
+cra://debug?isolatedJS='refus:'+document.querySelector('dialog').open+'|'+document.querySelector('.agendas p').textContent
+expect-log refus:true\|Google refuse cette adresse
+# L'agenda de la version 1.0 est repris, un compte à rebours s'ajoute, et une touche va droit dans la recherche.
+cra://debug?pageJS=(async()=>{const t=Date.now();await chrome.storage.local.clear();await chrome.storage.local.set({address:'https://calendar.google.com/calendar/ical/exemple%40example.com/private-0/basic.ics',readAt:t,events:[{start:t+60000,end:t+3600000,whole:false,title:'Exemple',place:'P1-0001'}],comptes:[{name:'Vol',day:dates.day(new Date(t+864e5*9))}]});location.reload()})()
 wait 2
 cra://debug?key=z,6,0&page=1
 wait 1
-cra://debug?isolatedJS='agenda:'+document.querySelector('.agenda').innerText.replace(/\s+/g,'_')+'|'+document.querySelector('.chercher input').value
-expect-log agenda:(Aujourd.*hui|Demain)_Changer_d.*agenda_.*Exemple_P1-0001\|z
+cra://debug?isolatedJS='agenda:'+document.querySelector('.agenda').innerText.replace(/\s+/g,'_')+'|'+document.querySelector('.chercher input').value+'|'+document.querySelector('.haut').innerText.replace(/\s+/g,'_')
+expect-log agenda:(Aujourd.*hui|Demain)_.*Exemple_P1-0001\|z\|.*_(en_France|au_Qu.*bec)_.*Dans_9_jours_Vol
+cra://debug?pageJS=(async()=>{const s=await chrome.storage.local.get(null);document.title='repris:'+s.agendas.length+s.agendas[0].name+'|ancien='+('address'in(s))})()
+wait 1
+cra://debug?isolatedJS=document.title
+expect-log repris:1Agenda 1\|ancien=false
+# Remember ne donne rien avant l'accord, puis donne le rappel du jour.
+cra://debug?pageJS=(async()=>{await showReminders('relier');document.title='avant:'+JSON.stringify(await(ask('rappels')))})()
+wait 2
+cra://debug?isolatedJS=document.title
+expect-log avant:\{\\*"accord\\*":false\}
+cra://open?url=chrome-extension://pagikcjnepomddgmpblohklopigmapke/popup.html
+wait 2
+cra://debug?pageJS=(async()=>{await chrome.storage.local.set({'page:exemple.com/':{text:'Relancer',title:'Offre',url:'https://exemple.com/',at:1,tag:'Stage',due:notes.day()}});document.title='demande:'+!document.querySelector('.demande').hidden;document.querySelector('[data-accord=oui]').click()})()
+wait 1
+cra://debug?isolatedJS=document.title+'|'+document.querySelector('.demande').hidden
+expect-log demande:true\|true
+cra://action/newTab
+wait 3
+cra://debug?isolatedJS='rappel:'+document.querySelector('.rappels').innerText.replace(/\s+/g,'_')
+expect-log rappel:.*revoir_Offre_Stage,_Aujourd
 cra://debug?cdp=Page.captureScreenshot&params={"format":"jpeg","quality":70}
 wait 1

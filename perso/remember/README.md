@@ -17,6 +17,7 @@ Une note peut avoir une étiquette (Stage, École, À lire, Achat, Échéance, I
 - Pas de note sur les pages ouvertes avec le moteur de Safari (Netflix…) : les extensions n'y tournent pas.
 
 - La pastille est recalculée au démarrage, à chaque changement et toutes les 30 minutes. Il n'y a pas de notification macOS.
+- La page d'accueil peut lire les rappels du jour, seulement après « Autoriser » dans la fenêtre de Remember.
 - Les étiquettes sont dans `extension/notes.js`.
 
 ## Tester

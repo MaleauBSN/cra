@@ -27,3 +27,5 @@ li a { color: inherit; font-weight: 600; overflow: hidden; text-overflow: ellips
 li .extrait { grid-column: 1 / -1; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 :is(a, button, summary, input, select):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.demande { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.demande button { margin: 8px 14px 0 0; font-weight: 600; }

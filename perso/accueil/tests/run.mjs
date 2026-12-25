@@ -14,7 +14,18 @@ function load(tz) {
 const ics = events => "BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Toronto\r\n" + events.map(e => "BEGIN:VEVENT\r\n" + e.join("\r\n") + "\r\nEND:VEVENT\r\n").join("") + "END:VCALENDAR\r\n";
 const course = ["UID:c", "DTSTART;TZID=America/Toronto:20260901T160000", "DTEND;TZID=America/Toronto:20260901T184500", "RRULE:FREQ=WEEKLY;BYDAY=TU", "SUMMARY:8INF000-11 - Réseaux", "LOCATION:P1-0001\\, UQAC"];
 const whole = ["UID:w", "DTSTART;VALUE=DATE:20261225", "DTEND;VALUE=DATE:20261226", "SUMMARY:Noël"];
+const dates = () => vm.runInThisContext(file("../extension/dates.js").replace("const dates =", "globalThis.dates ="));
 const tests = {
+    "l'autre heure, des deux côtés et au changement de jour": () => {
+        const at = (tz, ...d) => { process.env.TZ = tz; new Date().getTimezoneOffset(); const {other, otherTime} = dates(); return Object.values(otherTime(new Date(...d), other(tz))); };
+        assert.deepEqual(at("Europe/Paris", 2026, 11, 25, 9, 5), ["3 h 05 au Québec", "6 h de moins"]);
+        assert.deepEqual(at("Europe/Paris", 2026, 11, 25, 3, 0), ["21 h 00 au Québec", "6 h de moins, encore jeudi"]);
+        assert.deepEqual(at("America/Toronto", 2026, 11, 25, 20, 0), ["2 h 00 en France", "6 h de plus, déjà samedi"]);
+        // Trois semaines par an, l'écart n'est que de cinq heures.
+        assert.deepEqual(at("Europe/Paris", 2027, 2, 20, 12, 0), ["7 h 00 au Québec", "5 h de moins"]);
+    },
+    "comptes à rebours : le plus proche d'abord, sans les dates passées": () => assert.deepEqual(
+        dates().countdowns([{name: "c", day: "2027-01-01"}, {name: "p", day: "2026-12-24"}, {name: "a", day: "2026-12-25"}, {name: "b", day: "2026-12-26"}], "2026-12-25").map(d => d.name + " " + d.left), ["a Aujourd’hui", "b Demain", "c Dans 7 jours"]),
     "la lecture iCal est la même que dans Aujourd'hui": () => assert.ok(copy.includes(part)),
     "un cours du Québec s'affiche à l'heure du Mac": () => {
         for (const [tz, h] of [["America/Toronto", 16], ["Europe/Paris", 22]]) {

@@ -9,10 +9,10 @@ body { background: var(--water); color: var(--cream); font: 500 16px/1.4 var(--b
 .clock { position: fixed; left: 5vw; top: 19vh; font: 500 min(24vw, 41vh)/1 Futura, "Avenir Next", sans-serif; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
 .far { fill: var(--far); } .midr { fill: var(--midr); } .near { fill: var(--near); } .water { fill: var(--water); }
 .glint { stroke: var(--sun); stroke-width: 3; stroke-linecap: round; opacity: .5; }
-.day { position: fixed; left: 5.6vw; top: 7vh; }
-.day strong { display: block; font-size: 22px; font-weight: 600; }
+.haut { position: fixed; left: 5.6vw; right: 170px; top: 7vh; display: flex; flex-wrap: wrap; gap: 8px clamp(32px, 5vw, 80px); }
+.haut strong { display: block; font-size: 22px; font-weight: 600; }
 .day strong::first-letter { text-transform: uppercase; }
-.dock { position: fixed; inset: 78vh 5.6vw auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 7vw; align-items: start; }
+.dock { position: fixed; inset: auto 5.6vw 3vh; min-height: 19vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 7vw; align-items: start; }
 .chercher { margin-bottom: 10px; }
 input[type=text] { width: 100%; padding: 10px 0; border: 0; border-bottom: 2px solid color-mix(in srgb, var(--cream) 55%, transparent); border-radius: 0; background: none; color: inherit; font: inherit; font-size: 20px; outline: 0; }
 input[type=text]::placeholder { color: color-mix(in srgb, var(--cream) 78%, transparent); }
@@ -21,8 +21,15 @@ nav { display: flex; flex-wrap: wrap; gap: 0 20px; }
 nav a { color: inherit; font-size: 16px; font-weight: 600; padding: 8px 0; text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 calc(100% - 6px) / 0 2px no-repeat; transition: background-size .18s ease-out; }
 nav a:hover, nav a:focus-visible { background-size: 100% 2px; }
 nav a:focus-visible { outline: 2px solid var(--cream); outline-offset: 4px; }
-.agenda h2 { font-size: 17px; font-weight: 600; margin-bottom: 6px; display: flex; gap: 16px; align-items: baseline; }
+.agenda h2, .rappels h2 { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
 .agenda h2::first-letter { text-transform: uppercase; }
+.rappels { margin-top: 12px; }
+.rappels a { display: flex; gap: 12px; padding: 3px 0; color: inherit; text-decoration: none; }
+.rappels a:hover strong { text-decoration: underline; text-underline-offset: 4px; }
+.rappels strong, .rappels span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rappels strong { font-weight: 600; }
+.rappels span { flex: none; }
+.rappels p { font-size: 15px; }
 .agenda ul { list-style: none; padding: 0; }
 .agenda li a { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; gap: 12px; padding: 4px 0; color: inherit; text-decoration: none; }
 .agenda li a:hover .titre { text-decoration: underline; text-underline-offset: 4px; }
@@ -30,15 +37,29 @@ nav a:focus-visible { outline: 2px solid var(--cream); outline-offset: 4px; }
 .agenda .titre { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agenda .lieu { max-width: 15ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agenda p { max-width: 52ch; }
-.agenda button { padding: 0; border: 0; background: none; color: inherit; font: 500 15px var(--body); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.agenda h2 button { opacity: 0; transition: opacity .15s; }
-.agenda:hover h2 button, .agenda h2 button:focus-visible { opacity: 1; }
-.agenda form { display: flex; gap: 20px; align-items: baseline; }
-.agenda form input { font-size: 16px; padding: 6px 0; }
-.agenda form button { white-space: nowrap; }
-.agenda :is(a, button):focus-visible { outline: 2px solid var(--cream); outline-offset: 3px; }
+.agenda button, .regler, dialog button { padding: 0; border: 0; background: none; color: inherit; font: 500 15px var(--body); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.regler { position: fixed; right: 5.6vw; top: 7vh; line-height: 31px; }
+[hidden] { display: none !important; }
+:is(.agenda, .rappels, dialog) :is(a, button):focus-visible, .regler:focus-visible { outline: 2px solid var(--cream); outline-offset: 3px; }
+dialog { width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 40px); margin: auto; padding: 28px 32px; border: 0; border-radius: 12px; background: #142536; color: var(--cream); overflow: auto; }
+dialog::backdrop { background: #060d16b3; }
+dialog h2 { font-size: 22px; font-weight: 600; }
+dialog h3 { margin: 24px 0 4px; font-size: 16px; font-weight: 600; }
+dialog ul { list-style: none; padding: 0; }
+dialog li { display: flex; justify-content: space-between; gap: 20px; padding: 5px 0; }
+dialog li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog section form { display: flex; gap: 20px; align-items: baseline; }
+dialog section input[type=text] { flex: 1; min-width: 0; font-size: 16px; padding: 7px 0; }
+dialog input[type=date] { padding: 6px 0; border: 0; border-bottom: 2px solid color-mix(in srgb, var(--cream) 55%, transparent); background: none; color: inherit; font: inherit; }
+dialog section p { margin-top: 8px; font-size: 14px; }
+dialog form[method] { margin-top: 26px; text-align: right; }
 .essai[hidden] { display: none; }
 .essai { position: fixed; right: 24px; top: 20px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 8px; background: #101820; font-size: 13px; }
 .essai input { width: 170px; accent-color: var(--cream); }
-@media (max-width: 720px) { .essai { top: auto; bottom: 0; right: 0; } .dock { inset: auto 5.6vw 7vh; grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .essai { top: auto; bottom: 0; right: 0; } .dock { grid-template-columns: 1fr; } .haut { right: 5.6vw; } .regler { top: 2vh; } }
 @media (prefers-reduced-motion: reduce) { nav a { transition: none; } }
+/* L'agenda reste sous les reflets du soleil ; une petite fenêtre n'a pas la place pour tout. */
+.agenda { align-self: end; }
+@media (max-height: 700px) { .glint { display: none; } }
+@media (max-width: 1120px) { .compte ~ .compte { display: none; } }
+@media (max-width: 860px) { .compte { display: none; } }

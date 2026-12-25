@@ -68,7 +68,19 @@ async function list() {
   return late;
 }
 
+// Une demande vaut dix minutes ; sans réponse, elle est oubliée.
+async function requests() {
+  const {acces = {}} = await chrome.storage.local.get("acces"), waiting = Object.keys(acces).find(id => acces[id] !== true && Date.now() - acces[id] < 6e5);
+  $(".demande").hidden = !waiting;
+  for (const button of document.querySelectorAll("[data-accord]")) button.onclick = async () => {
+    const {[waiting]: _, ...others} = acces;
+    await chrome.storage.local.set({acces: button.dataset.accord === "oui" ? {...others, [waiting]: true} : others});
+    requests();
+  };
+}
+
 (async () => {
+  requests();
   tag.append(...notes.tags.map(t => new Option(t, t)));
   [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   keys = notes.keys(tab?.url ?? "");

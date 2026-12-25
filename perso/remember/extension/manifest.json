@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Remember",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Une note, une étiquette et une date de rappel attachées à une page ou à un site. Tout reste sur ce Mac.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwL4yJNpZ3UxY0UJgNs0dzx8M1o6LIi60nxyi0e4o5TVcq1ghwmw7GPZ/HquMdKlQyVZ6jp7jWK9hCyoGY8ZSamCJEDU1oP3yOiIiYdlU/+jWSv0FBtbm7Y+v3BCsPZq51DZgAYJRxqfXHTh7/YLJEHcQyYzqwkLHm62PRL/8zi6skTai9OdoCQEnGy6F1cAkHnSDaH3O2yhmvouBavbB1Tj7p/2yeH2cf44FCwMBsXNxb3hZD6/sWBDrPPVeJEPqfrBVdcYWUU2iIH/yrTX6OrmVKFiG6OgqlZAuUX2YBmpbR5vBdiNu9IpLzrHvIORNiWLVedJcULOhl2995WtJBQIDAQAB",
   "permissions": ["storage", "tabs", "alarms"],
