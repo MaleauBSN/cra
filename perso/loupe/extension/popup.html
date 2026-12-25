@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Loupe</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<label for="texte">Colle un texte à décoder</label>
+<textarea id="texte" rows="3" spellcheck="false" autocomplete="off" autofocus placeholder="JWT, Base64, URL, adresse IP, date Unix…"></textarea>
+<div class="exemples"><span>Essayer</span><button type="button">192.168.1.70/26</button><button type="button">1766664000</button><button type="button">Qm9uam91ciAh</button></div>
+<main></main>
+<p class="etat" role="status">Tout est calculé ici. Rien n’est envoyé ni gardé.</p>
+<script src="outils.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

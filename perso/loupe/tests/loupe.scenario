@@ -1,0 +1,23 @@
+# Loupe dans Cra : ⌃⇧L ouvre la fenêtre, le texte est reconnu, et la page ne peut rien envoyer.
+# Usage : perso/loupe/essai.sh (données jetables)
+# perfcpu : session trop courte pour le seuil habituel du mesureur de Cra (0,1 %).
+budget rss=1200 stalls50=40 perfcpu=0.3
+pace 0.5
+extension perso/loupe/extension
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://open?url=${PAGE}?n=loupe
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?key=L,37,393216
+expect-log extension command bikdadhh: opens its popup
+wait 3
+expect-log extension popup shown
+cra://debug?key=%1B,53,0&target=popup
+wait 1
+cra://open?url=chrome-extension://bikdadhhbcjakokpianniibccbakpjnb/popup.html
+wait 2
+cra://debug?pageJS=(async()=>{field.value='192.168.1.70/26';await show();const reseau=document.querySelector('dd').textContent;field.value='abc';await show();const sha=[...document.querySelectorAll('dd')][2].textContent.slice(0,8);let envoi='ouvert';document.addEventListener('securitypolicyviolation',e=>envoi=e.effectiveDirective);await fetch('${PAGE}').catch(()=>{});await new Promise(r=>setTimeout(r,200));document.title='loupe:'+reseau+'|'+sha+'|'+envoi})()
+wait 2
+cra://debug?isolatedJS=document.title
+expect-log loupe:192\.168\.1\.64/26\|ba7816bf\|connect-src
